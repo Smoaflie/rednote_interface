@@ -157,6 +157,19 @@ class RuntimeDelegationTests(unittest.TestCase):
         self.assertEqual(body["error"]["code"], "risk_blocked")
         self.assertEqual(body["error"]["details"], {"runtime_code": "risk_blocked", "reason": "300012"})
 
+    def test_search_returns_risk_blocked_when_login_state_is_risk_blocked(self) -> None:
+        session_id, token = self._bound_session()
+        record = self.client.app.state.session_store.get(session_id)
+        record.login = {"state": "risk_blocked", "risk_triggered": True, "error": "300012"}
+
+        response = self.client.post(
+            f"/v1/sessions/{session_id}/search/posts",
+            json={"token": token, "keyword": "帐篷"},
+        )
+
+        self.assertEqual(response.status_code, 429)
+        self.assertEqual(response.json()["error"]["code"], "risk_blocked")
+
     def test_rebind_reuses_existing_runtime_session(self) -> None:
         session_id, token = self._bound_session()
         first_runtime_id = self.runtime.calls[0][1]["session_id"]

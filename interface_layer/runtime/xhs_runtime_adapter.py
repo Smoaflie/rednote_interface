@@ -1,17 +1,41 @@
 from __future__ import annotations
 
+import asyncio
+import json
+import os
 import sys
 from http.cookies import SimpleCookie
 from pathlib import Path
 from typing import Any
+from urllib.request import urlopen
 
 from interface_layer.runtime.base import RuntimeBackendError
+
+def discover_cdp_candidates() -> list[str]:
+    try:
+        from tools.cdp_endpoint import discover_cdp_candidates as discover
+
+        return discover()
+    except Exception:
+        return ["http://127.0.0.1:9222"]
 
 
 def build_attach_settings(raw_settings: dict[str, Any], user_data_dir: str) -> dict[str, Any]:
     attach_settings = dict(raw_settings or {})
     attach_settings["user_data_dir"] = str(user_data_dir or "")
+    cdp_url = str(attach_settings.get("cdp_url") or "").strip()
+    if cdp_url and not cdp_url.startswith(("ws://", "wss://")):
+        attach_settings["cdp_url"] = websocket_cdp_url(cdp_url)
     return attach_settings
+
+
+def websocket_cdp_url(cdp_url: str) -> str:
+    normalized = str(cdp_url or "").strip().rstrip("/")
+    if not normalized or normalized.startswith(("ws://", "wss://")):
+        return normalized
+    with urlopen(normalized + "/json/version", timeout=3) as response:
+        payload = json.loads(response.read().decode("utf-8"))
+    return str(payload.get("webSocketDebuggerUrl") or normalized)
 
 
 def parse_cookie_header(cookie: str) -> dict[str, str]:
@@ -47,14 +71,14 @@ class XhsRuntimeAdapter:
         self._pending_sessions: dict[str, dict[str, Any]] = {}
 
     async def create_session(self, payload: dict[str, Any]) -> dict[str, Any]:
+        if not str(payload.get("account_id") or "").strip():
+            pending_id = f"pending:{payload['session_id']}"
+            self._pending_sessions[pending_id] = dict(payload)
+            return {"runtime_session_id": pending_id, "status": "waiting_cookie"}
         try:
-            record = await self._service.create_session(self._build_create_input(payload))
+            record = await self._create_runtime_session(payload)
             return {"runtime_session_id": record.session_id, "status": record.status}
         except Exception as exc:
-            if self._can_defer_until_cookie(exc):
-                pending_id = f"pending:{payload['session_id']}"
-                self._pending_sessions[pending_id] = dict(payload)
-                return {"runtime_session_id": pending_id, "status": "waiting_cookie"}
             self._raise_runtime_error(exc)
 
     async def close_session(self, runtime_session_id: str) -> None:
@@ -81,8 +105,7 @@ class XhsRuntimeAdapter:
             data = dict(result.get("data") or {})
             if not data:
                 data = {"state": result.get("state", "unknown")}
-            data.setdefault("required_action", "none")
-            return data
+            return self._normalize_login_state(data)
         except Exception as exc:
             self._raise_runtime_error(exc)
 
@@ -100,7 +123,9 @@ class XhsRuntimeAdapter:
             if runtime_session_id.startswith("pending:"):
                 pending = self._pending_sessions.pop(runtime_session_id)
                 pending["account_id"] = account.account_id
-                record = await self._service.create_session(self._build_create_input(pending))
+                pending["attach_settings"] = {**dict(pending.get("attach_settings") or {}), "cookie": cookie}
+                await self._close_existing_account_sessions(account.account_id)
+                record = await self._create_runtime_session(pending)
                 status = await self.get_login_status(record.session_id)
                 status["_runtime_session_id"] = record.session_id
                 return status
@@ -109,6 +134,17 @@ class XhsRuntimeAdapter:
             return status
         except Exception as exc:
             self._raise_runtime_error(exc)
+
+    async def _close_existing_account_sessions(self, account_id: str) -> None:
+        for record in await self._service.list_sessions():
+            if str(getattr(record, "account_id", "") or "") != account_id:
+                continue
+            if str(getattr(record, "status", "") or "") == "closed":
+                continue
+            try:
+                await self._service.close_session(record.session_id)
+            except Exception:
+                continue
 
     async def search_posts(self, runtime_session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
@@ -165,6 +201,7 @@ class XhsRuntimeAdapter:
             dict(payload.get("attach_settings") or {}),
             str(payload.get("user_data_dir") or ""),
         )
+        attach_settings = self._with_browser_websocket(attach_settings)
         return SessionCreateInput(
             backend_mode=str(payload.get("backend_mode") or "api"),
             debug_bypass=bool(payload.get("debug_bypass", False)),
@@ -173,10 +210,50 @@ class XhsRuntimeAdapter:
         )
 
     @staticmethod
-    def _can_defer_until_cookie(exc: Exception) -> bool:
-        code = str(getattr(exc, "code", "") or "")
-        message = str(getattr(exc, "message", "") or str(exc))
-        return code == "invalid_state" and "no available account with cookie" in message
+    def _with_browser_websocket(attach_settings: dict[str, Any]) -> dict[str, Any]:
+        if str(attach_settings.get("cdp_url") or "").strip().startswith(("ws://", "wss://")):
+            return attach_settings
+        cdp_port = int(attach_settings.get("cdp_port") or 0)
+        candidates = [f"http://127.0.0.1:{cdp_port}"] if cdp_port > 0 else discover_cdp_candidates()
+        for candidate in candidates:
+            try:
+                ws_url = websocket_cdp_url(candidate)
+            except Exception:
+                continue
+            if ws_url.startswith(("ws://", "wss://")):
+                attach_settings["cdp_url"] = ws_url
+                attach_settings.pop("cdp_port", None)
+                return attach_settings
+        return attach_settings
+
+    async def _create_runtime_session(self, payload: dict[str, Any]) -> Any:
+        timeout = float(os.getenv("XHS_INTERFACE_RUNTIME_INIT_TIMEOUT", "45") or "45")
+        try:
+            return await asyncio.wait_for(
+                self._service.create_session(self._build_create_input(payload)),
+                timeout=timeout,
+            )
+        except TimeoutError as exc:
+            raise RuntimeBackendError(
+                "backend_unavailable",
+                f"runtime initialization timed out after {timeout:g}s",
+                {"timeout_seconds": timeout},
+            ) from exc
+
+    @staticmethod
+    def _normalize_login_state(data: dict[str, Any]) -> dict[str, Any]:
+        normalized = dict(data)
+        if normalized.get("risk_triggered"):
+            normalized["state"] = "risk_blocked"
+            normalized["required_action"] = "inspect_diagnostics"
+            return normalized
+        if normalized.get("logged_in") is True or normalized.get("ok") is True:
+            normalized["state"] = "ready"
+            normalized["required_action"] = "none"
+            return normalized
+        normalized.setdefault("state", "login_required")
+        normalized.setdefault("required_action", "cookie")
+        return normalized
 
     @staticmethod
     def _raise_runtime_error(exc: Exception) -> None:

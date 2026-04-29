@@ -176,6 +176,8 @@ class SessionStore:
 
     async def search_posts(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
         record = self.require_token(session_id, token)
+        if record.login.get("state") == "risk_blocked" or record.login.get("risk_triggered"):
+            raise InterfaceError("risk_blocked", details={"login": record.login})
         if record.login.get("state") != "ready":
             raise InterfaceError("login_required")
         payload = request.model_dump(exclude={"token"}, exclude_none=True)

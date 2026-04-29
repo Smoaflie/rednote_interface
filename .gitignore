@@ -36,6 +36,7 @@ data/
 logs/
 output/
 browser_data/
+runtime_data/
 *.log
 *.pid
 
