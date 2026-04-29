@@ -200,6 +200,16 @@ class SlowRuntime(RecordingRuntime):
         return await super().create_session(payload)
 
 
+class SwitchingRuntime(RecordingRuntime):
+    async def create_session(self, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append(("create_session", payload))
+        return {"runtime_session_id": "pending:sess_1", "status": "waiting_cookie"}
+
+    async def run_login_action(self, runtime_session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
+        self.calls.append(("run_login_action", {"runtime_session_id": runtime_session_id, **payload}))
+        return {"state": "ready", "required_action": "none", "_runtime_session_id": "rt_cookie"}
+
+
 class SessionStoreConcurrencyTests(unittest.IsolatedAsyncioTestCase):
     async def test_concurrent_bind_allows_single_owner(self) -> None:
         with TemporaryDirectory() as temp_dir:
@@ -220,6 +230,26 @@ class SessionStoreConcurrencyTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(failures), 1)
             self.assertEqual(failures[0].code, "session_busy")
             self.assertEqual(len(create_calls), 1)
+
+    async def test_login_can_replace_pending_runtime_session_id(self) -> None:
+        with TemporaryDirectory() as temp_dir:
+            runtime = SwitchingRuntime()
+            store = SessionStore(runtime, profile_root=Path(temp_dir))
+            session_id = store.create_session("cookie-login")["session_id"]
+            token = (await store.bind(session_id))["token"]
+
+            await store.run_login_action(
+                session_id,
+                type("Request", (), {"token": token, "model_dump": lambda _self, **_kwargs: {"token": token, "action": "cookie", "cookie": "a1=x; web_session=y"}})(),
+            )
+            await store.search_posts(
+                session_id,
+                token,
+                type("Search", (), {"model_dump": lambda _self, **_kwargs: {"keyword": "帐篷", "filters": {}, "page": 1, "page_size": 10, "limit": 10}})(),
+            )
+
+            search_call = [item for item in runtime.calls if item[0] == "search_posts"][0][1]
+            self.assertEqual(search_call["runtime_session_id"], "rt_cookie")
 
 
 if __name__ == "__main__":

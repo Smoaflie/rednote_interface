@@ -155,6 +155,9 @@ class SessionStore:
             record.login = await self._runtime.run_login_action(self._runtime_id(record), payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
+        runtime_session_id = str(record.login.pop("_runtime_session_id", "") or "")
+        if runtime_session_id:
+            record.runtime_session_id = runtime_session_id
         record.updated_at = _now()
         return record.login
 
