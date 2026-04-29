@@ -8,8 +8,8 @@ from interface_layer.runtime.mock import MockRuntime
 
 
 def build_runtime() -> RuntimeBackend:
-    mode = str(os.getenv("XHS_INTERFACE_RUNTIME", "mock")).strip().lower()
-    if mode in {"mock", "demo", ""}:
+    mode = str(os.getenv("XHS_INTERFACE_RUNTIME", "original")).strip().lower() or "original"
+    if mode in {"mock", "demo"}:
         return MockRuntime()
     if mode in {"original", "xhs_runtime"}:
         from interface_layer.runtime.xhs_runtime_adapter import XhsRuntimeAdapter

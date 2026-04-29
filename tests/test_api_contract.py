@@ -1,13 +1,20 @@
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from fastapi.testclient import TestClient
 
 from interface_layer.app import create_app
+from interface_layer.runtime.mock import MockRuntime
 
 
 class InterfaceApiContractTests(unittest.TestCase):
     def setUp(self) -> None:
-        self.client = TestClient(create_app())
+        self.temp_dir = TemporaryDirectory()
+        self.client = TestClient(create_app(runtime=MockRuntime(), profile_root=Path(self.temp_dir.name)))
+
+    def tearDown(self) -> None:
+        self.temp_dir.cleanup()
 
     def _create_bound_session(self) -> tuple[str, str]:
         created = self.client.post("/v1/sessions", json={"purpose": "contract-test"})

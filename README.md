@@ -55,6 +55,13 @@ interface_layer.app:create_app
 uvicorn interface_layer.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
+不设置 `XHS_INTERFACE_RUNTIME` 时默认使用 `original`，也就是正常工作模式。只有在做契约测试或演示假数据时，才显式切到 mock：
+
+```powershell
+$env:XHS_INTERFACE_RUNTIME="mock"
+uvicorn interface_layer.app:create_app --factory --host 127.0.0.1 --port 8000
+```
+
 运行测试：
 
 ```powershell
