@@ -1,0 +1,1087 @@
+openapi: 3.1.0
+info:
+  title: XHS Interface Layer API
+  version: 0.1.0
+  license:
+    name: MIT
+    identifier: MIT
+  description: |
+    API-first contract for the XHS interface layer.
+
+    The interface layer exposes API-only atomic tools over isolated sessions. Each
+    session owns its own user data directory. A session must be bound before any
+    state-changing or crawling operation can run, and the returned token is the
+    proof of current ownership.
+servers:
+  - url: http://localhost:8000
+    description: Local development server
+security: []
+tags:
+  - name: Sessions
+    description: Public session lifecycle and binding operations.
+  - name: Login
+    description: Login actions and login status for a bound session.
+  - name: Search
+    description: Search operations that create current search references.
+  - name: Notes
+    description: Note access operations that set the current note context.
+  - name: Comments
+    description: Comment operations constrained by the current note context.
+  - name: Diagnostics
+    description: Lightweight diagnostics for sessions and requests.
+  - name: Admin
+    description: Management-only operations. Normal applications must not call them directly.
+paths:
+  /v1/sessions:
+    get:
+      tags: [Sessions]
+      summary: List sessions
+      description: Returns session state dictionaries for normal application coordination. Sensitive runtime paths, cookies, tokens, and raw diagnostics are not returned.
+      operationId: listSessions
+      parameters:
+        - name: bound
+          in: query
+          required: false
+          schema:
+            type: boolean
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Session list.
+          content:
+            application/json:
+              examples:
+                default:
+                  externalValue: ./examples/list-sessions-response.json
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        properties:
+                          items:
+                            type: array
+                            items:
+                              $ref: "#/components/schemas/SessionState"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+    post:
+      tags: [Sessions]
+      summary: Create session
+      description: Creates a long-lived isolated identity container with a dedicated user data directory.
+      operationId: createSession
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateSessionRequest"
+            examples:
+              default:
+                value:
+                  purpose: "xhs research"
+      responses:
+        "201":
+          description: Session created.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SessionCreated"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "409":
+          $ref: "#/components/responses/SessionQuotaExceeded"
+        "500":
+          $ref: "#/components/responses/SessionCreateFailed"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/bind:
+    post:
+      tags: [Sessions]
+      summary: Bind session
+      description: Claims exclusive use of an idle session and returns an ownership token.
+      operationId: bindSession
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Session bound.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SessionBound"
+        "409":
+          $ref: "#/components/responses/SessionBusy"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/unbind:
+    post:
+      tags: [Sessions]
+      summary: Unbind session
+      description: Releases exclusive use of the session. The user data directory and login state are kept.
+      operationId: unbindSession
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/TokenRequest"
+      responses:
+        "200":
+          description: Session unbound.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}:
+    delete:
+      tags: [Sessions]
+      summary: Destroy session
+      description: Deletes the session record and its user data directory. The session must be unbound.
+      operationId: destroySession
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Session destroyed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "409":
+          $ref: "#/components/responses/SessionBusy"
+        "500":
+          $ref: "#/components/responses/SessionDestroyFailed"
+
+  /v1/sessions/{session_id}/login:
+    post:
+      tags: [Login]
+      summary: Run login action
+      description: Uses one endpoint for all login actions. The action field selects the concrete login behavior.
+      operationId: runLoginAction
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginActionRequest"
+            examples:
+              qrcode:
+                value:
+                  token: "btok_example"
+                  action: qrcode
+              cookie:
+                value:
+                  token: "btok_example"
+                  action: cookie
+                  cookie: "a1=...; web_session=..."
+              phone_start:
+                value:
+                  token: "btok_example"
+                  action: phone_start
+                  phone: "+8613800000000"
+              phone_submit:
+                value:
+                  token: "btok_example"
+                  action: phone_submit
+                  code: "123456"
+      responses:
+        "200":
+          description: Login action accepted or completed.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LoginStatus"
+        "400":
+          $ref: "#/components/responses/InvalidRequestOrLoginInput"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "429":
+          $ref: "#/components/responses/RiskBlocked"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/login/status:
+    get:
+      tags: [Login]
+      summary: Get login status
+      description: Pure query. Token is optional and only used for logging and traceability when present.
+      operationId: getLoginStatus
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/OptionalToken"
+      responses:
+        "200":
+          description: Login status.
+          content:
+            application/json:
+              examples:
+                qrcode:
+                  externalValue: ./examples/login-status-qrcode-response.json
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/LoginStatus"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/search/posts:
+    post:
+      tags: [Search]
+      summary: Search posts
+      description: Searches posts and creates current search references within the session.
+      operationId: searchPosts
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SearchPostsRequest"
+      responses:
+        "200":
+          description: Search result.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SearchPostsResult"
+        "400":
+          $ref: "#/components/responses/InvalidRequest"
+        "401":
+          $ref: "#/components/responses/InvalidTokenOrLoginRequired"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "429":
+          $ref: "#/components/responses/RiskBlocked"
+        "502":
+          $ref: "#/components/responses/RequestFailedOrParserChanged"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/notes/open-from-search:
+    post:
+      tags: [Notes]
+      summary: Open note from search reference
+      description: Opens a note using a search reference created by the latest compatible search context.
+      operationId: openNoteFromSearch
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenNoteFromSearchRequest"
+      responses:
+        "200":
+          description: Current note context updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/NoteOpenResult"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionOrNoteNotFound"
+        "409":
+          $ref: "#/components/responses/InvalidOrStaleContext"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/notes/open-by-xsec:
+    post:
+      tags: [Notes]
+      summary: Open note by xsec
+      description: Opens a note by directly constructing the explorer URL from note_id and xsec parameters.
+      operationId: openNoteByXsec
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OpenNoteByXsecRequest"
+      responses:
+        "200":
+          description: Current note context updated.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/NoteOpenResult"
+        "400":
+          $ref: "#/components/responses/InvalidXsecToken"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionOrNoteNotFound"
+        "429":
+          $ref: "#/components/responses/RiskBlocked"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/comments/root:
+    post:
+      tags: [Comments]
+      summary: Fetch root comments
+      description: Fetches root comments for the current note context only.
+      operationId: fetchRootComments
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FetchRootCommentsRequest"
+      responses:
+        "200":
+          description: Root comments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/RootCommentsResult"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "409":
+          $ref: "#/components/responses/InvalidOrStaleContext"
+        "502":
+          $ref: "#/components/responses/RequestFailedOrParserChanged"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/comments/sub:
+    post:
+      tags: [Comments]
+      summary: Fetch sub-comments
+      description: Fetches sub-comments for a root comment handle that belongs to the current note context.
+      operationId: fetchSubComments
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/FetchSubCommentsRequest"
+      responses:
+        "200":
+          description: Sub-comments.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/SubCommentsResult"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "409":
+          $ref: "#/components/responses/InvalidOrStaleContext"
+        "502":
+          $ref: "#/components/responses/RequestFailedOrParserChanged"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /v1/sessions/{session_id}/diagnostics:
+    get:
+      tags: [Diagnostics]
+      summary: Get diagnostics
+      description: Returns session diagnostics. Token is required because diagnostics may expose sensitive request context.
+      operationId: getDiagnostics
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/RequiredToken"
+        - name: diagnostics_ref
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Diagnostics payload.
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/SuccessEnvelope"
+                  - type: object
+                    properties:
+                      data:
+                        $ref: "#/components/schemas/Diagnostics"
+        "401":
+          $ref: "#/components/responses/InvalidSessionToken"
+        "404":
+          $ref: "#/components/responses/SessionOrDiagnosticsNotFound"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+  /admin/v1/sessions/{session_id}/force-unbind:
+    post:
+      tags: [Admin]
+      summary: Force unbind session
+      description: Management-only endpoint for recovering a session that was not explicitly unbound.
+      operationId: adminForceUnbindSession
+      security:
+        - AdminApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Session force unbound.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/AdminUnauthorized"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "503":
+          $ref: "#/components/responses/BackendUnavailable"
+
+components:
+  parameters:
+    SessionId:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+      example: sess_01hv7r6s9z8x
+    OptionalToken:
+      name: token
+      in: query
+      required: false
+      schema:
+        type: string
+      example: btok_example
+    RequiredToken:
+      name: token
+      in: query
+      required: true
+      schema:
+        type: string
+      example: btok_example
+
+  responses:
+    InvalidRequest:
+      description: "Error code: invalid_request. Possible causes: request body, path, or query parameters do not match this operation's schema. Action: fix_request."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InvalidSessionToken:
+      description: "Error code: invalid_session_token. Possible causes: token is missing, malformed, expired by unbind, or does not own this session. Action: bind_session."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    AdminUnauthorized:
+      description: "Error code: admin_unauthorized. Possible causes: missing or invalid admin API key. Action: contact_admin."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InvalidTokenOrLoginRequired:
+      description: "Error codes: invalid_session_token, login_required. Possible causes: token does not own the session, or the session profile is not logged in. Actions: bind_session or login."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionNotFound:
+      description: "Error code: session_not_found. Possible causes: session_id does not exist or was destroyed. Action: fix_request."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionOrNoteNotFound:
+      description: "Error codes: session_not_found, note_unavailable. Possible causes: session_id does not exist, or the target note is missing/private/deleted/unavailable. Actions: fix_request or inspect_diagnostics."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionOrDiagnosticsNotFound:
+      description: "Error codes: session_not_found, diagnostics_not_found. Possible causes: session_id does not exist, or diagnostics_ref does not exist/has been cleaned up. Actions: fix_request or inspect_diagnostics."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionBusy:
+      description: "Error code: session_busy. Possible causes: another token currently owns this session. Action: unbind_or_force_unbind."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionQuotaExceeded:
+      description: "Error code: session_quota_exceeded. Possible causes: the interface layer has reached its configured session limit. Action: contact_admin."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InvalidOrStaleContext:
+      description: "Error codes: invalid_context, stale_context. Possible causes: handle does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InvalidXsecToken:
+      description: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id/xsec_source. Action: refresh_search."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    RiskBlocked:
+      description: "Error code: risk_blocked. Possible causes: platform risk control, verification requirement, or network/IP trust issue. Action: inspect_diagnostics."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    RequestFailedOrParserChanged:
+      description: "Error codes: request_failed, parser_changed. Possible causes: platform request failed after retry, returned unusable data, or response schema changed. Actions: wait_and_retry or contact_admin."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    BackendUnavailable:
+      description: "Error code: backend_unavailable. Possible causes: browser runtime, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionCreateFailed:
+      description: "Error code: session_create_failed. Possible causes: user_data_dir creation, persistence, or runtime initialization failed. Action: inspect_diagnostics."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    SessionDestroyFailed:
+      description: "Error code: session_destroy_failed. Possible causes: user_data_dir cleanup or persistence deletion failed. Action: inspect_diagnostics."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+    InvalidRequestOrLoginInput:
+      description: "Error codes: invalid_request, login_required_input. Possible causes: request does not match schema, or the selected login action needs cookie, QR confirmation, phone number, or SMS code input. Actions: fix_request or login."
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorEnvelope"
+
+  schemas:
+    CreateSessionRequest:
+      type: object
+      properties:
+        purpose:
+          type: string
+          maxLength: 256
+
+    TokenRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    LoginActionRequest:
+      type: object
+      required: [token, action]
+      properties:
+        token:
+          type: string
+        action:
+          type: string
+          enum: [cookie, qrcode, phone_start, phone_submit]
+        cookie:
+          type: string
+          description: Required when action is cookie.
+        phone:
+          type: string
+          description: Required when action is phone_start.
+        code:
+          type: string
+          description: Required when action is phone_submit.
+
+    SearchPostsRequest:
+      type: object
+      required: [token, keyword]
+      properties:
+        token:
+          type: string
+        keyword:
+          type: string
+        sort:
+          type: string
+          default: general
+        filters:
+          type: object
+          additionalProperties: true
+        page:
+          type: integer
+          minimum: 1
+          default: 1
+        page_size:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 20
+
+    OpenNoteFromSearchRequest:
+      type: object
+      required: [token, search_ref_id]
+      properties:
+        token:
+          type: string
+        search_ref_id:
+          type: string
+
+    OpenNoteByXsecRequest:
+      type: object
+      required: [token, note_id, xsec_token]
+      properties:
+        token:
+          type: string
+        note_id:
+          type: string
+        xsec_token:
+          type: string
+        xsec_source:
+          type: string
+          default: pc_search
+
+    FetchRootCommentsRequest:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+        note_handle:
+          type: string
+          description: Optional guard. If provided, it must match the current note handle.
+        cursor:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 20
+
+    FetchSubCommentsRequest:
+      type: object
+      required: [token, root_comment_handle]
+      properties:
+        token:
+          type: string
+        root_comment_handle:
+          type: string
+        cursor:
+          type: string
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 50
+          default: 10
+
+    SuccessEnvelope:
+      type: object
+      required: [ok, data, meta]
+      properties:
+        ok:
+          type: boolean
+          const: true
+        data:
+          type: object
+          additionalProperties: true
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+
+    ErrorEnvelope:
+      type: object
+      required: [ok, error, meta]
+      properties:
+        ok:
+          type: boolean
+          const: false
+        error:
+          $ref: "#/components/schemas/ApiError"
+        meta:
+          $ref: "#/components/schemas/ResponseMeta"
+
+    ResponseMeta:
+      type: object
+      required: [request_id, operation, retry_count, warnings]
+      description: Shared response metadata. Required fields are returned by every operation. Optional fields are omitted when they do not apply; the service does not return null placeholders.
+      properties:
+        request_id:
+          type: string
+          description: Unique identifier for this interface-layer request. Use it to correlate client errors with server logs.
+        session_id:
+          type: string
+          description: Returned only when the operation is scoped to a specific session.
+        operation:
+          type: string
+          description: Stable operation identifier, matching the OpenAPI operationId.
+        retry_count:
+          type: integer
+          description: Number of internal retries performed by the interface layer before returning this response.
+          default: 0
+        warnings:
+          type: array
+          description: Non-fatal warnings produced while handling this request.
+          items:
+            type: string
+        diagnostics_ref:
+          type: string
+          description: Returned only when detailed diagnostics can be queried with the diagnostics endpoint.
+
+    ApiError:
+      type: object
+      required: [code, message, retryable, action]
+      description: Stable machine-readable error object. Client code should branch on code, retryable, and action instead of parsing message text.
+      properties:
+        code:
+          type: string
+          description: Stable business error code. This is the primary field for client-side branching.
+          enum:
+            - invalid_request
+            - session_not_found
+            - session_busy
+            - session_quota_exceeded
+            - session_create_failed
+            - session_destroy_failed
+            - invalid_session_token
+            - invalid_context
+            - stale_context
+            - login_required_input
+            - login_required
+            - risk_blocked
+            - invalid_xsec_token
+            - note_unavailable
+            - diagnostics_not_found
+            - admin_unauthorized
+            - request_failed
+            - parser_changed
+            - backend_unavailable
+        message:
+          type: string
+          description: Human-readable error summary. It is not a stable contract for program logic.
+        retryable:
+          type: boolean
+          description: Whether the exact same request can be retried without changing parameters or session context.
+        action:
+          type: string
+          description: Suggested next action for the caller. This is a stable enum for application-layer recovery flow.
+          enum:
+            - fix_request
+            - bind_session
+            - unbind_or_force_unbind
+            - login
+            - reopen_note
+            - refresh_search
+            - wait_and_retry
+            - inspect_diagnostics
+            - contact_admin
+        details:
+          type: object
+          description: Safe structured context for debugging. Sensitive tokens, cookies, and raw private payloads must not be returned here.
+          additionalProperties: true
+
+    SessionCreated:
+      type: object
+      required: [session_id, status]
+      properties:
+        session_id:
+          type: string
+        status:
+          type: string
+          example: created
+
+    SessionBound:
+      type: object
+      required: [session_id, token, status]
+      properties:
+        session_id:
+          type: string
+        token:
+          type: string
+          description: Short ownership token. Store securely; it has no TTL.
+        status:
+          type: string
+          example: bound
+
+    SessionState:
+      type: object
+      additionalProperties: true
+      properties:
+        session_id:
+          type: string
+        status:
+          type: string
+        bound:
+          type: boolean
+        runtime:
+          type: object
+          additionalProperties: true
+        login:
+          $ref: "#/components/schemas/LoginStatus"
+        current_context:
+          type: object
+          additionalProperties: true
+        last_error:
+          $ref: "#/components/schemas/ApiError"
+        profile:
+          type: object
+          additionalProperties: true
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+
+    LoginStatus:
+      type: object
+      description: Current login flow state. QR-code login can require multiple sequential challenges; callers should always display the latest challenge_id/sequence returned here.
+      properties:
+        state:
+          type: string
+          enum: [not_started, waiting_qr_scan, waiting_qr_confirm, waiting_sms, ready, failed, risk_blocked]
+        required_action:
+          type: string
+          enum: [none, scan_qr, confirm_qr, submit_sms_code, retry_login, inspect_diagnostics]
+          default: none
+        challenge:
+          $ref: "#/components/schemas/LoginChallenge"
+        login_user:
+          type: object
+          additionalProperties: true
+        last_error:
+          $ref: "#/components/schemas/ApiError"
+
+    LoginChallenge:
+      type: object
+      required: [challenge_id, type, sequence, status]
+      properties:
+        challenge_id:
+          type: string
+          description: Stable identifier for the current login challenge. A new value means the application should refresh its displayed challenge.
+        type:
+          type: string
+          enum: [login_qr, security_qr, sms_code]
+          description: Challenge kind. security_qr covers secondary QR verification after an initial QR scan succeeds.
+        sequence:
+          type: integer
+          minimum: 1
+          description: Monotonic challenge sequence within the current login flow.
+        status:
+          type: string
+          enum: [pending, scanned, confirmed, expired]
+        image_base64:
+          type: string
+          description: QR image payload when the current challenge requires scanning.
+        image_mime:
+          type: string
+          default: image/png
+        expires_at:
+          type: string
+          format: date-time
+        issued_at:
+          type: string
+          format: date-time
+        message:
+          type: string
+
+    SearchPostsResult:
+      type: object
+      properties:
+        keyword:
+          type: string
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchPost"
+        search_refs:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchRef"
+
+    SearchPost:
+      type: object
+      additionalProperties: true
+      properties:
+        note_id:
+          type: string
+        title:
+          type: string
+        author:
+          type: object
+          additionalProperties: true
+
+    SearchRef:
+      type: object
+      required: [search_ref_id, result_index]
+      properties:
+        search_ref_id:
+          type: string
+        result_index:
+          type: integer
+        title:
+          type: string
+
+    NoteOpenResult:
+      type: object
+      properties:
+        note_handle:
+          type: string
+        source:
+          type: string
+          enum: [search_ref, xsec]
+        note:
+          type: object
+          additionalProperties: true
+
+    RootCommentsResult:
+      type: object
+      properties:
+        note_handle:
+          type: string
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Comment"
+        root_comment_handles:
+          type: array
+          items:
+            type: string
+        cursor:
+          type: string
+        has_more:
+          type: boolean
+
+    SubCommentsResult:
+      type: object
+      properties:
+        root_comment_handle:
+          type: string
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/Comment"
+        cursor:
+          type: string
+        has_more:
+          type: boolean
+
+    Comment:
+      type: object
+      additionalProperties: true
+      properties:
+        comment_id:
+          type: string
+        content:
+          type: string
+        user:
+          type: object
+          additionalProperties: true
+
+    Diagnostics:
+      type: object
+      additionalProperties: true
+      properties:
+        session_id:
+          type: string
+        last_error:
+          $ref: "#/components/schemas/ApiError"
+        request_stats:
+          type: object
+          additionalProperties: true
+        context:
+          type: object
+          additionalProperties: true
+
+  securitySchemes:
+    AdminApiKey:
+      type: apiKey
+      in: header
+      name: X-Admin-Token
+      description: Admin API key.

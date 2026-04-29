@@ -1,0 +1,19 @@
+{
+  "ok": true,
+  "data": {
+    "note_handle": "noteh_01hv7rbx1y67",
+    "source": "search_ref",
+    "note": {
+      "note_id": "65f0example",
+      "title": "春季露营装备清单",
+      "desc": "demo note detail"
+    }
+  },
+  "meta": {
+    "request_id": "req_01hv7rc0x4fb",
+    "session_id": "sess_01hv7r6s9z8x",
+    "operation": "openNoteFromSearch",
+    "retry_count": 0,
+    "warnings": []
+  }
+}

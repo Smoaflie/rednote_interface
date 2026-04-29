@@ -1,0 +1,29 @@
+{
+  "ok": true,
+  "data": {
+    "keyword": "露营装备",
+    "items": [
+      {
+        "note_id": "65f0example",
+        "title": "春季露营装备清单",
+        "author": {
+          "nickname": "demo"
+        }
+      }
+    ],
+    "search_refs": [
+      {
+        "search_ref_id": "sref_01hv7ra0c6kd",
+        "result_index": 0,
+        "title": "春季露营装备清单"
+      }
+    ]
+  },
+  "meta": {
+    "request_id": "req_01hv7ra3psj2",
+    "session_id": "sess_01hv7r6s9z8x",
+    "operation": "searchPosts",
+    "retry_count": 1,
+    "warnings": []
+  }
+}
