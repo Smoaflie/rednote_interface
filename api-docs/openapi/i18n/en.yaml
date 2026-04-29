@@ -47,11 +47,6 @@ operations:
     description: Releases exclusive use of the session. The user data directory and login state are kept.
     responses:
       "200": Session unbound.
-  destroySession:
-    summary: Destroy session
-    description: Deletes the session record and its user data directory. The session must be unbound.
-    responses:
-      "200": Session destroyed.
   runLoginAction:
     summary: Run login action
     description: Uses one endpoint for all login actions. The action field selects the concrete login behavior.
@@ -97,6 +92,11 @@ operations:
     description: Management-only endpoint for recovering a session that was not explicitly unbound.
     responses:
       "200": Session force unbound.
+  adminDestroySession:
+    summary: Destroy session
+    description: Management-only endpoint that deletes an unbound session record and its user data directory.
+    responses:
+      "200": Session destroyed.
 fields:
   cookie: Required when action is cookie.
   phone: Required when action is phone_start.

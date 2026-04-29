@@ -100,9 +100,9 @@ function localize(base, translations) {
 
   const fields = requirePath(translations, "fields");
   const schemas = doc.components?.schemas || {};
-  schemas.LoginActionRequest.properties.cookie.description = fields.cookie;
-  schemas.LoginActionRequest.properties.phone.description = fields.phone;
-  schemas.LoginActionRequest.properties.code.description = fields.code;
+  schemas.CookieLoginActionRequest.properties.cookie.description = fields.cookie;
+  schemas.PhoneStartLoginActionRequest.properties.phone.description = fields.phone;
+  schemas.PhoneSubmitLoginActionRequest.properties.code.description = fields.code;
   schemas.FetchRootCommentsRequest.properties.note_handle.description = fields.note_handle_guard;
   schemas.SessionBound.properties.token.description = fields.token_ownership;
 

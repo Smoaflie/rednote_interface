@@ -46,11 +46,6 @@ operations:
     description: 释放 session 的独占占用。user data directory 和登录态会保留。
     responses:
       "200": Session 已解绑。
-  destroySession:
-    summary: 销毁 Session
-    description: 删除 session 记录及其 user data directory。session 必须处于未绑定状态。
-    responses:
-      "200": Session 已销毁。
   runLoginAction:
     summary: 执行登录动作
     description: 所有登录动作共用一个接口，通过 action 字段选择具体登录行为。
@@ -96,6 +91,11 @@ operations:
     description: 仅管理端可用，用于恢复未被正常解绑的 session。
     responses:
       "200": Session 已被强制解绑。
+  adminDestroySession:
+    summary: 销毁 Session
+    description: 仅管理端可用，删除未绑定的 session 记录及其 user data directory。
+    responses:
+      "200": Session 已销毁。
 fields:
   cookie: action 为 cookie 时必填。
   phone: action 为 phone_start 时必填。

@@ -165,28 +165,6 @@ paths:
         "503":
           $ref: "#/components/responses/BackendUnavailable"
 
-  /v1/sessions/{session_id}:
-    delete:
-      tags: [Sessions]
-      summary: Destroy session
-      description: Deletes the session record and its user data directory. The session must be unbound.
-      operationId: destroySession
-      parameters:
-        - $ref: "#/components/parameters/SessionId"
-      responses:
-        "200":
-          description: Session destroyed.
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessEnvelope"
-        "404":
-          $ref: "#/components/responses/SessionNotFound"
-        "409":
-          $ref: "#/components/responses/SessionBusy"
-        "500":
-          $ref: "#/components/responses/SessionDestroyFailed"
-
   /v1/sessions/{session_id}/login:
     post:
       tags: [Login]
@@ -515,6 +493,32 @@ paths:
         "503":
           $ref: "#/components/responses/BackendUnavailable"
 
+  /admin/v1/sessions/{session_id}:
+    delete:
+      tags: [Admin]
+      summary: Destroy session
+      description: Management-only endpoint that deletes an unbound session record and its user data directory.
+      operationId: adminDestroySession
+      security:
+        - AdminApiKey: []
+      parameters:
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: Session destroyed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessEnvelope"
+        "401":
+          $ref: "#/components/responses/AdminUnauthorized"
+        "404":
+          $ref: "#/components/responses/SessionNotFound"
+        "409":
+          $ref: "#/components/responses/SessionBusy"
+        "500":
+          $ref: "#/components/responses/SessionDestroyFailed"
+
 components:
   parameters:
     SessionId:
@@ -659,6 +663,20 @@ components:
           type: string
 
     LoginActionRequest:
+      oneOf:
+        - $ref: "#/components/schemas/QrcodeLoginActionRequest"
+        - $ref: "#/components/schemas/CookieLoginActionRequest"
+        - $ref: "#/components/schemas/PhoneStartLoginActionRequest"
+        - $ref: "#/components/schemas/PhoneSubmitLoginActionRequest"
+      discriminator:
+        propertyName: action
+        mapping:
+          qrcode: "#/components/schemas/QrcodeLoginActionRequest"
+          cookie: "#/components/schemas/CookieLoginActionRequest"
+          phone_start: "#/components/schemas/PhoneStartLoginActionRequest"
+          phone_submit: "#/components/schemas/PhoneSubmitLoginActionRequest"
+
+    QrcodeLoginActionRequest:
       type: object
       required: [token, action]
       properties:
@@ -666,13 +684,43 @@ components:
           type: string
         action:
           type: string
-          enum: [cookie, qrcode, phone_start, phone_submit]
+          const: qrcode
+
+    CookieLoginActionRequest:
+      type: object
+      required: [token, action, cookie]
+      properties:
+        token:
+          type: string
+        action:
+          type: string
+          const: cookie
         cookie:
           type: string
           description: Required when action is cookie.
+
+    PhoneStartLoginActionRequest:
+      type: object
+      required: [token, action, phone]
+      properties:
+        token:
+          type: string
+        action:
+          type: string
+          const: phone_start
         phone:
           type: string
           description: Required when action is phone_start.
+
+    PhoneSubmitLoginActionRequest:
+      type: object
+      required: [token, action, code]
+      properties:
+        token:
+          type: string
+        action:
+          type: string
+          const: phone_submit
         code:
           type: string
           description: Required when action is phone_submit.
@@ -872,6 +920,8 @@ components:
       properties:
         session_id:
           type: string
+        purpose:
+          type: string
         status:
           type: string
           example: created
@@ -896,6 +946,8 @@ components:
         session_id:
           type: string
         status:
+          type: string
+        purpose:
           type: string
         bound:
           type: boolean
@@ -980,15 +1032,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SearchPost"
-        search_refs:
-          type: array
-          items:
-            $ref: "#/components/schemas/SearchRef"
 
     SearchPost:
       type: object
       additionalProperties: true
+      required: [search_ref_id, result_index]
       properties:
+        search_ref_id:
+          type: string
+        result_index:
+          type: integer
         note_id:
           type: string
         title:
@@ -996,17 +1049,6 @@ components:
         author:
           type: object
           additionalProperties: true
-
-    SearchRef:
-      type: object
-      required: [search_ref_id, result_index]
-      properties:
-        search_ref_id:
-          type: string
-        result_index:
-          type: integer
-        title:
-          type: string
 
     NoteOpenResult:
       type: object
@@ -1029,10 +1071,6 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Comment"
-        root_comment_handles:
-          type: array
-          items:
-            type: string
         cursor:
           type: string
         has_more:
@@ -1056,6 +1094,8 @@ components:
       type: object
       additionalProperties: true
       properties:
+        root_comment_handle:
+          type: string
         comment_id:
           type: string
         content:

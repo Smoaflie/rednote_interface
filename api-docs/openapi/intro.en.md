@@ -118,6 +118,10 @@ Handles are not platform tokens. They are short-lived references scoped to the
 current session context. The service uses them to validate that an operation is
 consistent with the current position.
 
+Search references are embedded directly in search result items, and root comment
+handles are embedded directly in comment items. The API does not return parallel
+handle arrays that callers must align by index.
+
 ## Note Access
 
 The note surface follows real platform access paths:
@@ -200,7 +204,7 @@ and `action` fields.
 
 Normal applications call `/v1/...`.
 
-Only destructive management operations such as force-unbind live under
-`/admin/v1/...` and should be protected by deployment-level authentication or a
-separate gateway policy. Normal applications must not call admin endpoints
-directly.
+Only destructive management operations such as force-unbind and session destroy
+live under `/admin/v1/...` and should be protected by deployment-level
+authentication or a separate gateway policy. Normal applications must not call
+admin endpoints directly.

@@ -41,6 +41,26 @@ http://127.0.0.1:8088/site/
 
 默认展示中文界面，右上角可切换 English。
 
+## 接口服务器
+
+当前服务实现使用 FastAPI，应用入口为：
+
+```text
+interface_layer.app:create_app
+```
+
+本地启动：
+
+```powershell
+uvicorn interface_layer.app:create_app --factory --host 127.0.0.1 --port 8000
+```
+
+运行测试：
+
+```powershell
+python -m unittest discover -s tests -p "test_*.py"
+```
+
 ## 维护原则
 
 - Python 服务项目根目录不放 `package.json`。
