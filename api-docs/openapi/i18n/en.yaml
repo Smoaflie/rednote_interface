@@ -33,12 +33,12 @@ operations:
       "200": Session list.
   createSession:
     summary: Create session
-    description: Creates a long-lived isolated identity container with a dedicated user data directory.
+    description: Creates a long-lived isolated identity container with a dedicated user data directory. Optional runtime fields prepare later backend binding.
     responses:
       "201": Session created.
   bindSession:
     summary: Bind session
-    description: Claims exclusive use of an idle session and returns an ownership token.
+    description: Claims exclusive use of an idle session, initializes the backend runtime, and returns an ownership token.
     responses:
       "200": Session bound.
       "409": Session is already bound.

@@ -11,12 +11,12 @@ router = APIRouter(prefix="/v1/sessions/{session_id}/notes", tags=["Notes"])
 
 
 @router.post("/open-from-search", operation_id="openNoteFromSearch")
-def open_from_search(session_id: str, request: OpenNoteFromSearchRequest, store: SessionStore = Depends(get_store)):
-    data = store.open_from_search(session_id, request.token, request.search_ref_id)
+async def open_from_search(session_id: str, request: OpenNoteFromSearchRequest, store: SessionStore = Depends(get_store)):
+    data = await store.open_from_search(session_id, request.token, request.search_ref_id)
     return ok("openNoteFromSearch", data, session_id=session_id)
 
 
 @router.post("/open-by-xsec", operation_id="openNoteByXsec")
-def open_by_xsec(session_id: str, request: OpenNoteByXsecRequest, store: SessionStore = Depends(get_store)):
-    data = store.open_by_xsec(session_id, request.token, request.note_id)
+async def open_by_xsec(session_id: str, request: OpenNoteByXsecRequest, store: SessionStore = Depends(get_store)):
+    data = await store.open_by_xsec(session_id, request.token, request)
     return ok("openNoteByXsec", data, session_id=session_id)

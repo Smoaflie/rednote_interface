@@ -1,12 +1,23 @@
 from __future__ import annotations
 
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field
 
 
 class CreateSessionRequest(BaseModel):
     purpose: str | None = Field(default=None, max_length=256)
+    backend_mode: str | None = None
+    account_id: str | None = None
+    debug_bypass: bool | None = None
+    attach_settings: dict[str, Any] = Field(default_factory=dict)
+
+
+class BindSessionRequest(BaseModel):
+    backend_mode: str | None = None
+    account_id: str | None = None
+    debug_bypass: bool | None = None
+    attach_settings: dict[str, Any] = Field(default_factory=dict)
 
 
 class TokenRequest(BaseModel):

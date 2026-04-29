@@ -32,12 +32,12 @@ operations:
       "200": Session 列表。
   createSession:
     summary: 创建 Session
-    description: 创建一个长期存在的隔离身份容器，并为它分配独立的 user data directory。
+    description: 创建一个长期存在的隔离身份容器，并为它分配独立的 user data directory；可选 runtime 参数用于后续绑定真实后端。
     responses:
       "201": Session 已创建。
   bindSession:
     summary: 绑定 Session
-    description: 独占一个空闲 session，并返回当前占用 token。
+    description: 独占一个空闲 session，初始化后端 runtime，并返回当前占用 token。
     responses:
       "200": Session 已绑定。
       "409": Session 已被占用。

@@ -118,6 +118,16 @@ paths:
       operationId: bindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BindSessionRequest"
+            examples:
+              default:
+                value:
+                  backend_mode: "api"
       responses:
         "200":
           description: Session bound.
@@ -654,6 +664,36 @@ components:
         purpose:
           type: string
           maxLength: 256
+        backend_mode:
+          type: string
+          description: Optional runtime backend mode. Defaults to api.
+        account_id:
+          type: string
+          description: Optional preferred runtime account id.
+        debug_bypass:
+          type: boolean
+          description: Optional debug flag passed to the runtime.
+        attach_settings:
+          type: object
+          additionalProperties: true
+          description: Optional runtime attach settings, such as CDP or profile attach hints.
+
+    BindSessionRequest:
+      type: object
+      properties:
+        backend_mode:
+          type: string
+          description: Optional runtime backend mode. Defaults to api.
+        account_id:
+          type: string
+          description: Optional preferred runtime account id.
+        debug_bypass:
+          type: boolean
+          description: Optional debug flag passed to the runtime.
+        attach_settings:
+          type: object
+          additionalProperties: true
+          description: Optional runtime attach settings, such as CDP or profile attach hints.
 
     TokenRequest:
       type: object

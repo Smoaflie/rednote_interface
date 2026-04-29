@@ -1,17 +1,23 @@
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 
 from interface_layer.api.responses import error_response
 from interface_layer.api.routes import admin, comments, diagnostics, login, notes, search, sessions
+from interface_layer.runtime.base import RuntimeBackend
+from interface_layer.runtime.factory import build_runtime
 from interface_layer.services.errors import InterfaceError
 from interface_layer.services.session_store import SessionStore
 
 
-def create_app() -> FastAPI:
+def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None = None) -> FastAPI:
     app = FastAPI(title="XHS Interface Layer API", version="0.1.0")
-    app.state.session_store = SessionStore()
+    profiles = profile_root or Path(os.getenv("XHS_INTERFACE_PROFILE_ROOT", "browser_data/sessions"))
+    app.state.session_store = SessionStore(runtime or build_runtime(), profile_root=profiles)
     app.add_exception_handler(InterfaceError, _interface_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.include_router(sessions.router)

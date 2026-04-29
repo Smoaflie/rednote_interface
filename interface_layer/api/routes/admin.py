@@ -16,6 +16,6 @@ def force_unbind(session_id: str, store: SessionStore = Depends(get_store)):
 
 
 @router.delete("/{session_id}", operation_id="adminDestroySession")
-def destroy_session(session_id: str, store: SessionStore = Depends(get_store)):
-    store.destroy(session_id)
+async def destroy_session(session_id: str, store: SessionStore = Depends(get_store)):
+    await store.destroy(session_id)
     return ok("adminDestroySession", {}, session_id=session_id)
