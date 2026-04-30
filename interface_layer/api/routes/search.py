@@ -10,7 +10,7 @@ from interface_layer.services.session_store import SessionStore
 router = APIRouter(prefix="/v1/sessions/{session_id}/search", tags=["Search"])
 
 
-@router.post("/posts", operation_id="searchPosts")
+@router.post("", operation_id="searchPosts")
 async def search_posts(session_id: str, request: SearchPostsRequest, store: SessionStore = Depends(get_store)):
     data = await store.search_posts(session_id, request.token, request)
     return ok("searchPosts", data, session_id=session_id)

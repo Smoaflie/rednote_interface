@@ -252,7 +252,7 @@ paths:
         "503":
           $ref: "#/components/responses/BackendUnavailable"
 
-  /v1/sessions/{session_id}/search/posts:
+  /v1/sessions/{session_id}/search:
     post:
       tags: [Search]
       summary: Search posts
