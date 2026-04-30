@@ -94,7 +94,7 @@ class XhsRuntimeSession:
 
     async def open_note_from_search(self, search_ref_id: str) -> dict[str, Any]:
         search_item = self._runtime_state.search_item(search_ref_id)
-        result = await self._open_note(search_item)
+        result = await self._open_note({**search_item, "_open_from_search": True})
         return self._runtime_state.set_note(result, search_item)
 
     async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:

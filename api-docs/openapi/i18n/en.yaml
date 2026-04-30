@@ -131,7 +131,7 @@ component_responses:
   SessionBusy: "Error code: session_busy. Possible causes: another token currently owns this session. Action: unbind_or_force_unbind."
   SessionQuotaExceeded: "Error code: session_quota_exceeded. Possible causes: the interface layer has reached its configured session limit. Action: contact_admin."
   InvalidOrStaleContext: "Error codes: invalid_context, stale_context. Possible causes: handle does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
-  InvalidXsecToken: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id/xsec_source. Action: refresh_search."
+  InvalidXsecToken: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id. Action: refresh_search."
   RiskBlocked: "Error code: risk_blocked. Possible causes: platform risk control, verification requirement, or network/IP trust issue. Action: inspect_diagnostics."
   RequestFailedOrParserChanged: "Error codes: request_failed, parser_changed. Possible causes: platform request failed after retry, returned unusable data, or response schema changed. Actions: wait_and_retry or contact_admin."
   BackendUnavailable: "Error code: backend_unavailable. Possible causes: browser, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."

@@ -116,7 +116,7 @@ GET /v1/sessions/{session_id}/login/status
 帖子接口贴合真实平台访问路径：
 
 - `open-from-search`：从当前搜索引用打开帖子。
-- `open-by-xsec`：用 `note_id`、`xsec_token`、`xsec_source` 构建 explorer 链接。
+- `open-by-xsec`：用 `note_id`、`xsec_token` 构建 pc_share 访问链接。
 
 两个接口都会更新当前帖子上下文，并返回帖子详情。
 

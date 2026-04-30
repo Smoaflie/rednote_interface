@@ -80,8 +80,13 @@ class XhsPlatformClient:
     async def open_note(self, payload: dict[str, Any]) -> dict[str, Any]:
         note_id = str(payload.get("note_id") or payload.get("id") or "").strip()
         note_token = str(payload.get("xsec_token") or payload.get("note_token") or "").strip()
-        xsec_source = str(payload.get("xsec_source") or "pc_search").strip()
-        url = self._note_detail_html_url(note_id=note_id, xsec_source=xsec_source, xsec_token=note_token)
+        xsec_source = "pc_search" if payload.get("_open_from_search") else "pc_share"
+        url = self._note_detail_html_url(
+            note_id=note_id,
+            xsec_source=xsec_source,
+            xsec_token=note_token,
+            from_search=bool(payload.get("_open_from_search")),
+        )
         headers = dict(self._headers)
         html = await self._request("GET", url, headers=headers, return_text=True, throttle_profile="detail")
         category = classify_note_html(html)
@@ -233,7 +238,10 @@ class XhsPlatformClient:
             return data if isinstance(data, dict) else {}
         raise RuntimeBackendError("request_failed", f"platform request failed(status={response.status_code}, code={payload.get('code') if isinstance(payload, dict) else ''})")
 
-    def _note_detail_html_url(self, *, note_id: str, xsec_source: str, xsec_token: str) -> str:
+    def _note_detail_html_url(self, *, note_id: str, xsec_source: str, xsec_token: str, from_search: bool = False) -> str:
+        if from_search:
+            query = urlencode({"xsec_token": xsec_token, "xsec_source": xsec_source, "source": "web_explore_feed"})
+            return f"{self._domain}/explore/{note_id}?{query}"
         path = "search_result" if xsec_source in {"", "pc_search"} else "explore"
         return f"{self._domain}/{path}/{note_id}?{urlencode({'xsec_token': xsec_token, 'xsec_source': xsec_source})}"
 

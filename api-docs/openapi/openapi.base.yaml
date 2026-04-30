@@ -606,7 +606,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
     InvalidXsecToken:
-      description: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id/xsec_source. Action: refresh_search."
+      description: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id. Action: refresh_search."
       content:
         application/json:
           schema:
@@ -771,10 +771,6 @@ components:
           type: string
         xsec_token:
           type: string
-        xsec_source:
-          type: string
-          enum: [pc_search, pc_feed, pc_user]
-          default: pc_search
 
     FetchRootCommentsRequest:
       type: object

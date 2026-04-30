@@ -6,7 +6,6 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 SearchSort = Literal["general", "time_descending", "popularity_descending", "comment_descending", "collect_descending"]
-XsecSource = Literal["pc_search", "pc_feed", "pc_user"]
 
 
 class CreateSessionRequest(BaseModel):
@@ -70,7 +69,6 @@ class OpenNoteByXsecRequest(BaseModel):
     token: str
     note_id: str
     xsec_token: str
-    xsec_source: XsecSource = "pc_search"
 
 
 class FetchRootCommentsRequest(BaseModel):

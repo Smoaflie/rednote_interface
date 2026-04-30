@@ -132,8 +132,7 @@ handle arrays that callers must align by index.
 The note surface follows real platform access paths:
 
 - `open-from-search`: open a note from a current search reference.
-- `open-by-xsec`: construct the explorer URL from `note_id`, `xsec_token`, and
-  `xsec_source`.
+- `open-by-xsec`: construct the pc_share URL from `note_id` and `xsec_token`.
 
 Both operations update the current note context and return note detail data.
 

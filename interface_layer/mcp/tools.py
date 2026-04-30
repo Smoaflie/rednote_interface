@@ -18,7 +18,6 @@ from interface_layer.models.requests import (
     SearchPostsRequest,
     SearchSort,
     TokenRequest,
-    XsecSource,
 )
 from interface_layer.services.errors import InterfaceError
 from interface_layer.services.session_store import SessionStore
@@ -91,8 +90,8 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.search_ref_id))
 
     @mcp.tool(annotations=write)
-    async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str, xsec_source: XsecSource = "pc_search") -> dict[str, Any]:
-        request = OpenNoteByXsecRequest(token=token, note_id=note_id, xsec_token=xsec_token, xsec_source=xsec_source)
+    async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str) -> dict[str, Any]:
+        request = OpenNoteByXsecRequest(token=token, note_id=note_id, xsec_token=xsec_token)
         return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request))
 
     @mcp.tool(annotations=write)

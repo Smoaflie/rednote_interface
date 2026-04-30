@@ -130,7 +130,7 @@ component_responses:
   SessionBusy: "错误码：session_busy。可能原因：另一个 token 正在占用当前 session。处理建议：unbind_or_force_unbind。"
   SessionQuotaExceeded: "错误码：session_quota_exceeded。可能原因：接口层已达到配置的 session 数量上限。处理建议：contact_admin。"
   InvalidOrStaleContext: "错误码：invalid_context、stale_context。可能原因：句柄不匹配当前 session 位置，或已被后续操作失效。处理建议：reopen_note 或 refresh_search。"
-  InvalidXsecToken: "错误码：invalid_xsec_token。可能原因：xsec_token 缺失、过期、格式错误，或与 note_id/xsec_source 不匹配。处理建议：refresh_search。"
+  InvalidXsecToken: "错误码：invalid_xsec_token。可能原因：xsec_token 缺失、过期、格式错误，或与 note_id 不匹配。处理建议：refresh_search。"
   RiskBlocked: "错误码：risk_blocked。可能原因：平台风控、验证要求，或网络/IP 信任问题。处理建议：inspect_diagnostics。"
   RequestFailedOrParserChanged: "错误码：request_failed、parser_changed。可能原因：平台请求重试后失败、返回不可用数据，或响应结构变化。处理建议：wait_and_retry 或 contact_admin。"
   BackendUnavailable: "错误码：backend_unavailable。可能原因：浏览器、存储、队列或内部依赖不可用。处理建议：wait_and_retry。"
