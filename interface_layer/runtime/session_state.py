@@ -22,10 +22,22 @@ def _note_token(payload: dict[str, Any]) -> str:
     return str(payload.get("xsec_token") or payload.get("note_token") or "")
 
 
+def _search_signature(payload: dict[str, Any]) -> tuple[Any, ...]:
+    filters = payload.get("filters") if isinstance(payload.get("filters"), dict) else {}
+    return (
+        str(payload.get("keyword") or ""),
+        str(payload.get("sort") or "general"),
+        tuple(sorted((str(key), str(value)) for key, value in filters.items())),
+        int(payload.get("page_size") or 20),
+        int(payload.get("limit") or 20),
+    )
+
+
 class RuntimeSessionState:
     def __init__(self) -> None:
         self.login: dict[str, Any] = default_login()
         self.current_context: dict[str, Any] = {}
+        self.search_signature: tuple[Any, ...] | None = None
         self.search_refs: dict[str, dict[str, Any]] = {}
         self.root_comment_handles: dict[str, dict[str, Any]] = {}
 
@@ -40,14 +52,16 @@ class RuntimeSessionState:
         return dict(self.login)
 
     def set_search_result(self, result: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
-        self.search_refs = {}
-        items = [self._remember_search_item(item, index) for index, item in enumerate(result.get("items", []))]
-        self.current_context = {"type": "search", "keyword": payload["keyword"]}
+        signature = _search_signature(payload)
+        if self.search_signature != signature:
+            self.search_refs = {}
+            self.search_signature = signature
+        offset = len(self.search_refs)
+        items = [self._remember_search_item(item, offset + index) for index, item in enumerate(result.get("items", []))]
+        self.current_context = {"type": "search", "keyword": payload["keyword"], "page": payload.get("page", 1)}
         return {**result, "items": items}
 
     def search_item(self, search_ref_id: str) -> dict[str, Any]:
-        if self.current_context.get("type") != "search":
-            raise RuntimeBackendError("stale_context", "current context is not search")
         item = self.search_refs.get(search_ref_id)
         if item is None:
             raise RuntimeBackendError("stale_context", "search reference is stale")
