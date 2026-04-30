@@ -11,6 +11,7 @@ from urllib.request import urlopen
 
 from interface_layer.runtime.base import RuntimeBackendError
 from interface_layer.runtime.browser_profile import BrowserProfile, launch_browser_profile
+from interface_layer.runtime.session_state import RuntimeSessionState
 
 
 def discover_cdp_candidates() -> list[str]:
@@ -162,6 +163,10 @@ class XhsRuntimeSession:
         self._session_id = str(payload["session_id"])
         self._created = False
         self._browser: BrowserProfile | None = None
+        self._runtime_state = RuntimeSessionState()
+
+    def snapshot(self) -> dict[str, Any]:
+        return self._runtime_state.snapshot()
 
     async def close(self) -> None:
         try:
@@ -177,7 +182,7 @@ class XhsRuntimeSession:
 
     async def run_login_action(self, payload: dict[str, Any]) -> dict[str, Any]:
         if payload.get("action") == "cookie":
-            return await self._login_by_cookie(payload)
+            return self._runtime_state.set_login(await self._login_by_cookie(payload))
         if payload.get("action") in {"qrcode", "phone_start", "phone_submit"}:
             raise RuntimeBackendError("not_supported", "login action is not implemented by original runtime yet")
         return await self.get_login_status()
@@ -190,7 +195,7 @@ class XhsRuntimeSession:
             data = dict(result.get("data") or {})
             if not data:
                 data = {"state": result.get("state", "unknown")}
-            return self._adapter._normalize_login_state(data)
+            return self._runtime_state.set_login(self._adapter._normalize_login_state(data))
         except Exception as exc:
             self._adapter._raise_runtime_error(exc)
 
@@ -232,33 +237,42 @@ class XhsRuntimeSession:
     async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             SearchInput = self._adapter._import("xhs_runtime.contracts.search", "SearchInput")
-            return await self._adapter._service.search(self._session_id, SearchInput(**payload))
+            result = await self._adapter._service.search(self._session_id, SearchInput(**payload))
+            return self._runtime_state.set_search_result(result, payload)
         except Exception as exc:
             self._adapter._raise_runtime_error(exc)
 
-    async def open_note_from_search(self, search_item: dict[str, Any]) -> dict[str, Any]:
-        return await self._open_note(search_item, from_search=True)
+    async def open_note_from_search(self, search_ref_id: str) -> dict[str, Any]:
+        search_item = self._runtime_state.search_item(search_ref_id)
+        result = await self._open_note(search_item, from_search=True)
+        return self._runtime_state.set_note(result, search_item)
 
     async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
-        return await self._open_note(payload, from_search=False)
+        result = await self._open_note(payload, from_search=False)
+        return self._runtime_state.set_note(result, payload)
 
-    async def fetch_root_comments(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def fetch_root_comments(self, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
+        note_context = self._runtime_state.note_context(note_handle)
+        payload = {**note_context, "cursor": cursor or "", "limit": limit}
         try:
             NoteCommentsInput = self._adapter._import("xhs_runtime.contracts.note", "NoteCommentsInput")
-            return await self._adapter._service.get_note_comments(
+            result = await self._adapter._service.get_note_comments(
                 self._session_id,
                 NoteCommentsInput(**self._adapter._select_note_fields(payload, {"note_id", "note_token", "cursor", "limit"})),
             )
+            return self._runtime_state.set_root_comments(result, note_context)
         except Exception as exc:
             self._adapter._raise_runtime_error(exc)
 
-    async def fetch_sub_comments(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def fetch_sub_comments(self, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
+        payload = self._runtime_state.sub_comment_payload(root_comment_handle, cursor, limit)
         try:
             SubCommentsInput = self._adapter._import("xhs_runtime.contracts.note", "SubCommentsInput")
-            return await self._adapter._service.get_sub_comments(
+            result = await self._adapter._service.get_sub_comments(
                 self._session_id,
                 SubCommentsInput(**self._adapter._select_note_fields(payload, {"note_id", "note_token", "root_comment_id", "cursor", "limit"})),
             )
+            return self._runtime_state.set_sub_comments(result, root_comment_handle)
         except Exception as exc:
             self._adapter._raise_runtime_error(exc)
 

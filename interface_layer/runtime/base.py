@@ -15,6 +15,9 @@ class RuntimeBackendError(Exception):
 
 
 class RuntimeSession(Protocol):
+    def snapshot(self) -> dict[str, Any]:
+        raise NotImplementedError
+
     async def close(self) -> None:
         raise NotImplementedError
 
@@ -27,16 +30,16 @@ class RuntimeSession(Protocol):
     async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def open_note_from_search(self, search_item: dict[str, Any]) -> dict[str, Any]:
+    async def open_note_from_search(self, search_ref_id: str) -> dict[str, Any]:
         raise NotImplementedError
 
     async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def fetch_root_comments(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def fetch_root_comments(self, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def fetch_sub_comments(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def fetch_sub_comments(self, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
         raise NotImplementedError
 
 

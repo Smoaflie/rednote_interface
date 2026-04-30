@@ -10,6 +10,7 @@ _DEFAULT_CODE_MAP = {
     "not_supported": "backend_unavailable",
     "invalid_state": "invalid_context",
     "invalid_context": "invalid_context",
+    "stale_context": "stale_context",
     "login_required": "login_required",
     "risk_blocked": "risk_blocked",
     "detached": "backend_unavailable",

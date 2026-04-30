@@ -17,14 +17,6 @@ def _id(prefix: str) -> str:
     return f"{prefix}_{secrets.token_hex(8)}"
 
 
-def _note_id(payload: dict[str, Any]) -> str:
-    return str(payload.get("note_id") or payload.get("id") or "")
-
-
-def _note_token(payload: dict[str, Any]) -> str:
-    return str(payload.get("xsec_token") or payload.get("note_token") or "")
-
-
 class SessionStore:
     def __init__(self, runtime: RuntimeBackend, *, profile_root: Path) -> None:
         self._runtime = runtime
@@ -118,12 +110,12 @@ class SessionStore:
         payload = request.model_dump(exclude_none=True)
         runtime = await self._runtime_for(record)
         try:
-            record.login = await runtime.run_login_action(payload)
+            login = await runtime.run_login_action(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
-        return record.login
+        return login
 
     async def get_login_status(self, session_id: str, token: str | None = None) -> dict[str, Any]:
         record = self.get(session_id)
@@ -131,45 +123,36 @@ class SessionStore:
             self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            record.login = await runtime.get_login_status()
+            login = await runtime.get_login_status()
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
-        return record.login
+        return login
 
     async def search_posts(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
-        if record.login.get("state") == "risk_blocked" or record.login.get("risk_triggered"):
-            raise InterfaceError("risk_blocked", details={"login": record.login})
-        if record.login.get("state") != "ready":
-            raise InterfaceError("login_required")
-        payload = request.model_dump(exclude={"token"}, exclude_none=True)
         runtime = await self._runtime_for(record)
+        await self._verified_login(runtime)
+        payload = request.model_dump(exclude={"token"}, exclude_none=True)
         try:
             result = await runtime.search_posts(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        record.search_refs = {}
-        items = [self._remember_search_item(record, item, index) for index, item in enumerate(result.get("items", []))]
-        record.current_context = {"type": "search", "keyword": payload["keyword"]}
         record.updated_at = _now()
         self._save(record)
-        return {**result, "items": items}
+        return result
 
     async def open_from_search(self, session_id: str, token: str, search_ref_id: str) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
-        if record.current_context.get("type") != "search":
-            raise InterfaceError("stale_context")
-        item = record.search_refs.get(search_ref_id)
-        if item is None:
-            raise InterfaceError("stale_context")
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.open_note_from_search(item)
+            result = await runtime.open_note_from_search(search_ref_id)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        return self._set_note(record, result, item)
+        record.updated_at = _now()
+        self._save(record)
+        return result
 
     async def open_by_xsec(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
@@ -179,36 +162,31 @@ class SessionStore:
             result = await runtime.open_note_by_xsec(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        return self._set_note(record, result, payload)
+        record.updated_at = _now()
+        self._save(record)
+        return result
 
     async def root_comments(self, session_id: str, token: str, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
-        note_context = self._current_note(record, note_handle)
-        payload = {**note_context, "cursor": cursor or "", "limit": limit}
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_root_comments(payload)
+            result = await runtime.fetch_root_comments(note_handle, cursor, limit)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        comments = [self._remember_root_comment(record, item) for item in result.get("comments", [])]
-        return {**result, "note_handle": note_context["note_handle"], "comments": comments}
+        record.updated_at = _now()
+        self._save(record)
+        return result
 
     async def sub_comments(self, session_id: str, token: str, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
-        root_comment = record.root_comment_handles.get(root_comment_handle)
-        if root_comment is None:
-            raise InterfaceError("invalid_context")
-        note_context = self._current_note(record, None)
-        payload = {**note_context, "root_comment_id": root_comment["root_comment_id"], "cursor": cursor or "", "limit": limit}
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_sub_comments(payload)
+            result = await runtime.fetch_sub_comments(root_comment_handle, cursor, limit)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        normalized = dict(result)
-        if "comments" not in normalized and "subComments" in normalized:
-            normalized["comments"] = normalized["subComments"]
-        return {**normalized, "root_comment_handle": root_comment_handle}
+        record.updated_at = _now()
+        self._save(record)
+        return result
 
     @staticmethod
     def _runtime_payload(record: SessionRecord) -> dict[str, Any]:
@@ -230,22 +208,16 @@ class SessionStore:
         return record.runtime
 
     @staticmethod
-    def _remember_search_item(record: SessionRecord, item: dict[str, Any], index: int) -> dict[str, Any]:
-        search_ref_id = _id("sref")
-        normalized = {**item, "result_index": item.get("result_index", index), "search_ref_id": search_ref_id}
-        record.search_refs[search_ref_id] = normalized
-        return normalized
-
-    def _set_note(self, record: SessionRecord, result: dict[str, Any], source_payload: dict[str, Any]) -> dict[str, Any]:
-        note = dict(result.get("note") or {})
-        note_id = _note_id(note) or _note_id(source_payload)
-        note_token = _note_token(note) or _note_token(source_payload)
-        note_handle = _id("noteh")
-        record.current_context = {"type": "note", "note_handle": note_handle, "note_id": note_id, "note_token": note_token}
-        record.root_comment_handles.clear()
-        record.updated_at = _now()
-        self._save(record)
-        return {"note_handle": note_handle, **result}
+    async def _verified_login(runtime) -> dict[str, Any]:
+        try:
+            login = await runtime.get_login_status()
+        except RuntimeBackendError as exc:
+            raise to_interface_error(exc) from exc
+        if login.get("state") == "risk_blocked" or login.get("risk_triggered"):
+            raise InterfaceError("risk_blocked", details={"login": login})
+        if login.get("state") != "ready":
+            raise InterfaceError("login_required")
+        return login
 
     def _save(self, record: SessionRecord) -> None:
         self._persistence.save(record)
@@ -253,23 +225,3 @@ class SessionStore:
     @staticmethod
     def _ensure_user_data_dir(record: SessionRecord) -> None:
         Path(record.user_data_dir).mkdir(parents=True, exist_ok=True)
-
-    @staticmethod
-    def _current_note(record: SessionRecord, note_handle: str | None) -> dict[str, Any]:
-        current = record.current_context
-        if current.get("type") != "note":
-            raise InterfaceError("invalid_context")
-        if note_handle is not None and note_handle != current.get("note_handle"):
-            raise InterfaceError("invalid_context")
-        return {
-            "note_handle": str(current.get("note_handle") or ""),
-            "note_id": str(current.get("note_id") or ""),
-            "note_token": str(current.get("note_token") or ""),
-        }
-
-    @staticmethod
-    def _remember_root_comment(record: SessionRecord, item: dict[str, Any]) -> dict[str, Any]:
-        root_comment_id = str(item.get("comment_id") or item.get("id") or "")
-        handle = _id("rch")
-        record.root_comment_handles[handle] = {"root_comment_id": root_comment_id, "comment": item}
-        return {**item, "root_comment_handle": handle}

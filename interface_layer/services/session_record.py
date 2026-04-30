@@ -4,6 +4,8 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
+from interface_layer.runtime.session_state import default_login
+
 if TYPE_CHECKING:
     from interface_layer.runtime.base import RuntimeSession
 
@@ -19,10 +21,6 @@ class SessionRecord:
     user_data_dir: str
     bound: bool = False
     token: str | None = None
-    login: dict[str, Any] = field(default_factory=lambda: {"state": "not_started", "required_action": "none"})
-    current_context: dict[str, Any] = field(default_factory=dict)
-    search_refs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    root_comment_handles: dict[str, dict[str, Any]] = field(default_factory=dict)
     runtime: "RuntimeSession | None" = field(default=None, repr=False, compare=False)
     created_at: str = field(default_factory=_now)
     updated_at: str = field(default_factory=_now)
@@ -32,12 +30,13 @@ class SessionRecord:
         return "bound" if self.bound else "idle"
 
     def public_state(self) -> dict[str, Any]:
+        runtime_state = self.runtime.snapshot() if self.runtime is not None else {"login": default_login(), "current_context": {}}
         result: dict[str, Any] = {
             "session_id": self.session_id,
             "status": self.status,
             "bound": self.bound,
-            "login": self.login,
-            "current_context": self.current_context,
+            "login": runtime_state["login"],
+            "current_context": runtime_state["current_context"],
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -50,9 +49,6 @@ class SessionRecord:
             "session_id": self.session_id,
             "purpose": self.purpose,
             "user_data_dir": self.user_data_dir,
-            "bound": self.bound,
-            "login": self.login,
-            "current_context": self.current_context,
             "created_at": self.created_at,
             "updated_at": self.updated_at,
         }
@@ -67,8 +63,6 @@ class SessionRecord:
             user_data_dir=user_data_dir,
             bound=False,
             token=None,
-            login={"state": "not_started", "required_action": "none"},
-            current_context={},
             created_at=str(payload.get("created_at") or _now()),
             updated_at=str(payload.get("updated_at") or _now()),
         )

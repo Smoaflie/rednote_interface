@@ -17,14 +17,15 @@ truth for workflow rules that are awkward to express in OpenAPI alone.
 A session is a long-lived isolated XHS identity container.
 
 Each session owns exactly one browser profile directory. Different sessions
-never share a profile directory. Reusing login state means reusing the same
-`session_id`.
+never share a profile directory. Reusing the browser profile means reusing the
+same `session_id`.
 
 The interface layer generates every `session_id` and creates the profile from
 service defaults. Runtime handles are in-memory execution objects owned by the
-session; they are recreated from `session.json` and the profile after restart.
-Callers store and reuse the `session_id`; they do not choose stable names or
-paths.
+session. Login state, search references, the current note context, and comment
+handles live in the runtime and reset after process restart; the runtime is
+recreated from `session.json` and the profile. Callers store and reuse the
+`session_id`; they do not choose stable names or paths.
 
 ## Binding Model
 

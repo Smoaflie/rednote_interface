@@ -142,7 +142,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Unbind session
-      description: Releases exclusive use of the session. The user data directory and login state are kept.
+      description: Releases exclusive use of the session. The browser profile is kept; in-memory runtime context is kept only while the process is alive.
       operationId: unbindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"

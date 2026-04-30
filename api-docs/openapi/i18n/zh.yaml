@@ -43,7 +43,7 @@ operations:
       "409": Session 已被占用。
   unbindSession:
     summary: 解绑 Session
-    description: 释放 session 的独占占用。user data directory 和登录态会保留。
+    description: 释放 session 的独占占用。浏览器 profile 会保留；内存 runtime 上下文只在当前进程内保留。
     responses:
       "200": Session 已解绑。
   runLoginAction:

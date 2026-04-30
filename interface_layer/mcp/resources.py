@@ -27,13 +27,7 @@ def register_resources(mcp: FastMCP, store: SessionStore) -> None:
     def session_diagnostics(session_id: str) -> str:
         try:
             record = store.get(session_id)
-            data: dict[str, Any] = {
-                "session_id": session_id,
-                "status": record.status,
-                "bound": record.bound,
-                "login": record.login,
-                "current_context": record.current_context,
-            }
+            data: dict[str, Any] = record.public_state()
             return _dump(success("xhs_resource_session_diagnostics", data, session_id=session_id))
         except InterfaceError as exc:
             return _dump(failure("xhs_resource_session_diagnostics", exc, session_id=session_id))
