@@ -2,8 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import secrets
-from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -11,10 +9,8 @@ from interface_layer.runtime.base import RuntimeBackend, RuntimeBackendError
 from interface_layer.runtime.error_mapper import to_interface_error
 
 from .errors import InterfaceError
-
-
-def _now() -> str:
-    return datetime.now(UTC).replace(microsecond=0).isoformat().replace("+00:00", "Z")
+from .session_persistence import SessionPersistence
+from .session_record import SessionRecord, _now
 
 
 def _id(prefix: str) -> str:
@@ -29,43 +25,12 @@ def _note_token(payload: dict[str, Any]) -> str:
     return str(payload.get("xsec_token") or payload.get("note_token") or "")
 
 
-@dataclass
-class SessionRecord:
-    session_id: str
-    purpose: str | None
-    user_data_dir: str
-    runtime_options: dict[str, Any] = field(default_factory=dict)
-    runtime_session_id: str = ""
-    status: str = "created"
-    bound: bool = False
-    token: str | None = None
-    login: dict[str, Any] = field(default_factory=lambda: {"state": "not_started", "required_action": "none"})
-    current_context: dict[str, Any] = field(default_factory=dict)
-    search_refs: dict[str, dict[str, Any]] = field(default_factory=dict)
-    root_comment_handles: dict[str, dict[str, Any]] = field(default_factory=dict)
-    created_at: str = field(default_factory=_now)
-    updated_at: str = field(default_factory=_now)
-
-    def public_state(self) -> dict[str, Any]:
-        result: dict[str, Any] = {
-            "session_id": self.session_id,
-            "status": self.status,
-            "bound": self.bound,
-            "login": self.login,
-            "current_context": self.current_context,
-            "created_at": self.created_at,
-            "updated_at": self.updated_at,
-        }
-        if self.purpose is not None:
-            result["purpose"] = self.purpose
-        return result
-
-
 class SessionStore:
     def __init__(self, runtime: RuntimeBackend, *, profile_root: Path) -> None:
         self._runtime = runtime
         self._profile_root = profile_root
-        self._sessions: dict[str, SessionRecord] = {}
+        self._persistence = SessionPersistence(profile_root)
+        self._sessions: dict[str, SessionRecord] = {item.session_id: item for item in self._persistence.load()}
         self._lock = asyncio.Lock()
 
     def list_sessions(self, bound: bool | None = None, status: str | None = None) -> list[dict[str, Any]]:
@@ -87,6 +52,7 @@ class SessionStore:
             runtime_options=dict(options or {}),
         )
         self._sessions[session_id] = record
+        self._save(record)
         data = {"session_id": session_id, "status": record.status}
         if purpose is not None:
             data["purpose"] = purpose
@@ -115,6 +81,7 @@ class SessionStore:
             record.bound = True
             record.status = "bound"
             record.updated_at = _now()
+            self._save(record)
             return {"session_id": session_id, "token": record.token, "status": record.status}
 
     def unbind(self, session_id: str, token: str) -> None:
@@ -123,6 +90,7 @@ class SessionStore:
         record.token = None
         record.status = "idle"
         record.updated_at = _now()
+        self._save(record)
 
     def force_unbind(self, session_id: str) -> None:
         record = self.get(session_id)
@@ -130,6 +98,7 @@ class SessionStore:
         record.token = None
         record.status = "idle"
         record.updated_at = _now()
+        self._save(record)
 
     async def destroy(self, session_id: str) -> None:
         record = self.get(session_id)
@@ -141,6 +110,7 @@ class SessionStore:
             except RuntimeBackendError as exc:
                 raise to_interface_error(exc) from exc
         del self._sessions[session_id]
+        self._persistence.delete(session_id)
 
     def require_token(self, session_id: str, token: str) -> SessionRecord:
         record = self.get(session_id)
@@ -159,6 +129,7 @@ class SessionStore:
         if runtime_session_id:
             record.runtime_session_id = runtime_session_id
         record.updated_at = _now()
+        self._save(record)
         return record.login
 
     async def get_login_status(self, session_id: str, token: str | None = None) -> dict[str, Any]:
@@ -172,6 +143,7 @@ class SessionStore:
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
+        self._save(record)
         return record.login
 
     async def search_posts(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
@@ -189,6 +161,7 @@ class SessionStore:
         items = [self._remember_search_item(record, item, index) for index, item in enumerate(result.get("items", []))]
         record.current_context = {"type": "search", "keyword": payload["keyword"]}
         record.updated_at = _now()
+        self._save(record)
         return {**result, "items": items}
 
     async def open_from_search(self, session_id: str, token: str, search_ref_id: str) -> dict[str, Any]:
@@ -235,7 +208,10 @@ class SessionStore:
             result = await self._runtime.fetch_sub_comments(self._runtime_id(record), payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        return {**result, "root_comment_handle": root_comment_handle}
+        normalized = dict(result)
+        if "comments" not in normalized and "subComments" in normalized:
+            normalized["comments"] = normalized["subComments"]
+        return {**normalized, "root_comment_handle": root_comment_handle}
 
     @staticmethod
     def _runtime_payload(record: SessionRecord) -> dict[str, Any]:
@@ -273,7 +249,11 @@ class SessionStore:
         record.current_context = {"type": "note", "note_handle": note_handle, "note_id": note_id, "note_token": note_token}
         record.root_comment_handles.clear()
         record.updated_at = _now()
+        self._save(record)
         return {"note_handle": note_handle, **result}
+
+    def _save(self, record: SessionRecord) -> None:
+        self._persistence.save(record)
 
     @staticmethod
     def _current_note(record: SessionRecord, note_handle: str | None) -> dict[str, Any]:

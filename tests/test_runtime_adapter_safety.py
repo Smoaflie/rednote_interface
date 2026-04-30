@@ -93,6 +93,14 @@ class FakeSessionCreateInput:
         self.__dict__.update(kwargs)
 
 
+class FakeNoteCommentsInput:
+    def __init__(self, note_id="", note_token="", cursor="", limit=20) -> None:
+        self.note_id = note_id
+        self.note_token = note_token
+        self.cursor = cursor
+        self.limit = limit
+
+
 class XhsRuntimeAdapterDeferredLoginTests(unittest.IsolatedAsyncioTestCase):
     async def test_bind_defers_until_cookie_login_initializes_runtime(self) -> None:
         adapter = XhsRuntimeAdapter.__new__(XhsRuntimeAdapter)
@@ -144,6 +152,36 @@ class XhsRuntimeAdapterDeferredLoginTests(unittest.IsolatedAsyncioTestCase):
         await adapter.run_login_action("pending:sess_1", {"action": "cookie", "cookie": "a1=aaa; web_session=bbb"})
 
         self.assertEqual(service.closed, ["rt_old"])
+
+    async def test_root_comment_payload_strips_interface_handle_fields(self) -> None:
+        adapter = XhsRuntimeAdapter.__new__(XhsRuntimeAdapter)
+        service = FakeOriginalService()
+        adapter._service = service
+        adapter._account_pool = FakeAccountPool()
+        adapter._imports = {}
+        adapter._pending_sessions = {}
+        adapter._import = lambda _module, _name: FakeNoteCommentsInput
+
+        async def get_note_comments(_runtime_session_id, payload):
+            service.comment_payload = payload
+            return {"comments": []}
+
+        service.get_note_comments = get_note_comments
+
+        await adapter.fetch_root_comments(
+            "rt_cookie",
+            {
+                "note_id": "note_1",
+                "note_token": "tok_1",
+                "note_handle": "noteh_1",
+                "cursor": "",
+                "limit": 5,
+            },
+        )
+
+        self.assertEqual(service.comment_payload.note_id, "note_1")
+        self.assertEqual(service.comment_payload.note_token, "tok_1")
+        self.assertEqual(service.comment_payload.limit, 5)
 
     def test_http_cdp_url_is_converted_to_browser_websocket_url(self) -> None:
         body = b'{"webSocketDebuggerUrl":"ws://127.0.0.1:9222/devtools/browser/abc"}'

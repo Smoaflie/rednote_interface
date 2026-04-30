@@ -49,6 +49,7 @@ paths:
           required: false
           schema:
             type: string
+            enum: [created, bound, idle, closed]
       responses:
         "200":
           description: Session list.
@@ -666,7 +667,9 @@ components:
           maxLength: 256
         backend_mode:
           type: string
-          description: Optional runtime backend mode. Defaults to api.
+          enum: [api, dom]
+          default: api
+          description: Optional runtime backend mode. api is the default pure API backend; dom is a legacy browser-assisted backend.
         account_id:
           type: string
           description: Optional preferred runtime account id.
@@ -675,7 +678,8 @@ components:
           description: Optional debug flag passed to the runtime.
         attach_settings:
           type: object
-          additionalProperties: true
+          additionalProperties:
+            type: string
           description: Optional runtime attach settings, such as CDP or profile attach hints.
 
     BindSessionRequest:
@@ -683,7 +687,9 @@ components:
       properties:
         backend_mode:
           type: string
-          description: Optional runtime backend mode. Defaults to api.
+          enum: [api, dom]
+          default: api
+          description: Optional runtime backend mode. api is the default pure API backend; dom is a legacy browser-assisted backend.
         account_id:
           type: string
           description: Optional preferred runtime account id.
@@ -692,7 +698,8 @@ components:
           description: Optional debug flag passed to the runtime.
         attach_settings:
           type: object
-          additionalProperties: true
+          additionalProperties:
+            type: string
           description: Optional runtime attach settings, such as CDP or profile attach hints.
 
     TokenRequest:
@@ -775,10 +782,13 @@ components:
           type: string
         sort:
           type: string
+          enum: [general, time_descending, popularity_descending, comment_descending, collect_descending]
           default: general
         filters:
           type: object
-          additionalProperties: true
+          description: Optional search filter map. Supported keys include filter_note_type, filter_note_time, filter_note_range, filter_pos_distance, and geo.
+          additionalProperties:
+            type: string
         page:
           type: integer
           minimum: 1
@@ -815,6 +825,7 @@ components:
           type: string
         xsec_source:
           type: string
+          enum: [pc_search, pc_feed, pc_user]
           default: pc_search
 
     FetchRootCommentsRequest:
@@ -964,6 +975,7 @@ components:
           type: string
         status:
           type: string
+          enum: [created]
           example: created
 
     SessionBound:
@@ -977,6 +989,7 @@ components:
           description: Short ownership token. Store securely; it has no TTL.
         status:
           type: string
+          enum: [bound]
           example: bound
 
     SessionState:
@@ -987,6 +1000,7 @@ components:
           type: string
         status:
           type: string
+          enum: [created, bound, idle, closed]
         purpose:
           type: string
         bound:

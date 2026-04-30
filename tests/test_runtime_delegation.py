@@ -67,7 +67,7 @@ class RecordingRuntime:
 
     async def fetch_sub_comments(self, runtime_session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         self.calls.append(("fetch_sub_comments", {"runtime_session_id": runtime_session_id, **payload}))
-        return {"comments": [{"comment_id": "sub_1", "content": "同意", "user": {}}], "cursor": "", "has_more": False}
+        return {"subComments": [{"comment_id": "sub_1", "content": "同意", "user": {}}], "cursor": "", "has_more": False}
 
 
 class RuntimeDelegationTests(unittest.TestCase):
@@ -103,7 +103,7 @@ class RuntimeDelegationTests(unittest.TestCase):
 
         search = self.client.post(
             f"/v1/sessions/{session_id}/search/posts",
-            json={"token": token, "keyword": "帐篷", "sort": "time", "filters": {"time": "week"}, "page": 2, "page_size": 10},
+            json={"token": token, "keyword": "帐篷", "sort": "time_descending", "filters": {"time": "week"}, "page": 2, "page_size": 10},
         )
         self.assertEqual(search.status_code, 200)
         search_item = search.json()["data"]["items"][0]
@@ -111,6 +111,7 @@ class RuntimeDelegationTests(unittest.TestCase):
         self.assertNotIn("search_refs", search.json()["data"])
         search_call = [item for item in self.runtime.calls if item[0] == "search_posts"][0][1]
         self.assertEqual(search_call["keyword"], "帐篷")
+        self.assertEqual(search_call["sort"], "time_descending")
         self.assertEqual(search_call["filters"], {"time": "week"})
 
         opened = self.client.post(
@@ -135,6 +136,7 @@ class RuntimeDelegationTests(unittest.TestCase):
             json={"token": token, "root_comment_handle": root_comment["root_comment_handle"], "limit": 3},
         )
         self.assertEqual(sub.status_code, 200)
+        self.assertIn("comments", sub.json()["data"])
         sub_call = [item for item in self.runtime.calls if item[0] == "fetch_sub_comments"][0][1]
         self.assertEqual(sub_call["root_comment_id"], "root_1")
 

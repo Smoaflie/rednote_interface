@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, Request
@@ -8,6 +9,7 @@ from fastapi.exceptions import RequestValidationError
 
 from interface_layer.api.responses import error_response
 from interface_layer.api.routes import admin, comments, diagnostics, login, notes, search, sessions
+from interface_layer.mcp import create_mcp_server
 from interface_layer.runtime.base import RuntimeBackend
 from interface_layer.runtime.factory import build_runtime
 from interface_layer.services.errors import InterfaceError
@@ -15,9 +17,19 @@ from interface_layer.services.session_store import SessionStore
 
 
 def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None = None) -> FastAPI:
-    app = FastAPI(title="XHS Interface Layer API", version="0.1.0")
     profiles = profile_root or Path(os.getenv("XHS_INTERFACE_PROFILE_ROOT", "browser_data/sessions"))
-    app.state.session_store = SessionStore(runtime or build_runtime(), profile_root=profiles)
+    store = SessionStore(runtime or build_runtime(), profile_root=profiles)
+    mcp_server = create_mcp_server(store)
+    mcp_app = mcp_server.streamable_http_app()
+
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        async with mcp_server.session_manager.run():
+            yield
+
+    app = FastAPI(title="XHS Interface Layer API", version="0.1.0", lifespan=lifespan)
+    app.state.session_store = store
+    app.state.mcp_server = mcp_server
     app.add_exception_handler(InterfaceError, _interface_error_handler)
     app.add_exception_handler(RequestValidationError, _validation_error_handler)
     app.include_router(sessions.router)
@@ -27,6 +39,7 @@ def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None 
     app.include_router(comments.router)
     app.include_router(diagnostics.router)
     app.include_router(admin.router)
+    app.mount("/mcp", mcp_app)
     return app
 
 

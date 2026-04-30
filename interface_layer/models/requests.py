@@ -1,23 +1,28 @@
 from __future__ import annotations
 
-from typing import Annotated, Any, Literal
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, Field
 
 
+BackendMode = Literal["api", "dom"]
+SearchSort = Literal["general", "time_descending", "popularity_descending", "comment_descending", "collect_descending"]
+XsecSource = Literal["pc_search", "pc_feed", "pc_user"]
+
+
 class CreateSessionRequest(BaseModel):
     purpose: str | None = Field(default=None, max_length=256)
-    backend_mode: str | None = None
+    backend_mode: BackendMode | None = None
     account_id: str | None = None
     debug_bypass: bool | None = None
-    attach_settings: dict[str, Any] = Field(default_factory=dict)
+    attach_settings: dict[str, str] = Field(default_factory=dict)
 
 
 class BindSessionRequest(BaseModel):
-    backend_mode: str | None = None
+    backend_mode: BackendMode | None = None
     account_id: str | None = None
     debug_bypass: bool | None = None
-    attach_settings: dict[str, Any] = Field(default_factory=dict)
+    attach_settings: dict[str, str] = Field(default_factory=dict)
 
 
 class TokenRequest(BaseModel):
@@ -59,8 +64,8 @@ LoginActionRequest = Annotated[
 class SearchPostsRequest(BaseModel):
     token: str
     keyword: str
-    sort: str = "general"
-    filters: dict[str, object] = Field(default_factory=dict)
+    sort: SearchSort = "general"
+    filters: dict[str, str] = Field(default_factory=dict)
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=50)
     limit: int = Field(default=20, ge=1, le=100)
@@ -75,7 +80,7 @@ class OpenNoteByXsecRequest(BaseModel):
     token: str
     note_id: str
     xsec_token: str
-    xsec_source: str = "pc_search"
+    xsec_source: XsecSource = "pc_search"
 
 
 class FetchRootCommentsRequest(BaseModel):

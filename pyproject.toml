@@ -5,6 +5,7 @@ description = "API-first XHS interface layer service"
 requires-python = ">=3.11"
 dependencies = [
   "fastapi>=0.135.0",
+  "mcp>=1.27.0",
   "uvicorn>=0.30.0",
 ]
 

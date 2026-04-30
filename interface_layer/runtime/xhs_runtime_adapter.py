@@ -162,14 +162,20 @@ class XhsRuntimeAdapter:
     async def fetch_root_comments(self, runtime_session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             NoteCommentsInput = self._import("xhs_runtime.contracts.note", "NoteCommentsInput")
-            return await self._service.get_note_comments(runtime_session_id, NoteCommentsInput(**payload))
+            return await self._service.get_note_comments(
+                runtime_session_id,
+                NoteCommentsInput(**self._select_note_fields(payload, {"note_id", "note_token", "cursor", "limit"})),
+            )
         except Exception as exc:
             self._raise_runtime_error(exc)
 
     async def fetch_sub_comments(self, runtime_session_id: str, payload: dict[str, Any]) -> dict[str, Any]:
         try:
             SubCommentsInput = self._import("xhs_runtime.contracts.note", "SubCommentsInput")
-            return await self._service.get_sub_comments(runtime_session_id, SubCommentsInput(**payload))
+            return await self._service.get_sub_comments(
+                runtime_session_id,
+                SubCommentsInput(**self._select_note_fields(payload, {"note_id", "note_token", "root_comment_id", "cursor", "limit"})),
+            )
         except Exception as exc:
             self._raise_runtime_error(exc)
 
@@ -208,6 +214,10 @@ class XhsRuntimeAdapter:
             account_id=str(payload.get("account_id") or ""),
             attach_settings=attach_settings,
         )
+
+    @staticmethod
+    def _select_note_fields(payload: dict[str, Any], allowed: set[str]) -> dict[str, Any]:
+        return {key: value for key, value in dict(payload or {}).items() if key in allowed}
 
     @staticmethod
     def _with_browser_websocket(attach_settings: dict[str, Any]) -> dict[str, Any]:

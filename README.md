@@ -55,6 +55,22 @@ interface_layer.app:create_app
 uvicorn interface_layer.app:create_app --factory --host 127.0.0.1 --port 8000
 ```
 
+服务启动后会同时暴露两套入口：
+
+- REST API：`/v1/*`、`/admin/v1/*`
+- MCP Streamable HTTP：`/mcp`
+
+Session 状态通过文件系统持久化，默认写入：
+
+```text
+browser_data/sessions/<session_id>/session.json
+```
+
+服务重启后，接口层会重新加载已有 session，因此 `GET /v1/sessions` 仍能看到历史
+session。出于占用安全考虑，重启恢复的 session 会统一变成 `idle`，不会保留旧 token
+或运行时句柄；应用层需要重新 bind，登录态是否可复用由该 session 的 user data
+directory 和底层 runtime 决定。
+
 不设置 `XHS_INTERFACE_RUNTIME` 时默认使用 `original`，也就是正常工作模式。只有在做契约测试或演示假数据时，才显式切到 mock：
 
 ```powershell
@@ -66,6 +82,77 @@ uvicorn interface_layer.app:create_app --factory --host 127.0.0.1 --port 8000
 
 ```powershell
 python -m unittest discover -s tests -p "test_*.py"
+```
+
+## MCP 接入
+
+MCP 入口复用接口层现有 session/token 模型。普通工具需要先创建并绑定 session，随后用
+返回的 token 登录、搜索、打开帖子和读取评论。管理工具需要额外传入 `admin_token`。
+
+主要 tools：
+
+- `xhs_session_list`
+- `xhs_session_create`
+- `xhs_session_bind`
+- `xhs_session_unbind`
+- `xhs_login_run_action`
+- `xhs_login_get_status`
+- `xhs_search_posts`
+- `xhs_note_open_from_search`
+- `xhs_note_open_by_xsec`
+- `xhs_comment_fetch_root`
+- `xhs_comment_fetch_sub`
+- `xhs_diagnostics_get`
+- `xhs_admin_force_unbind`
+- `xhs_admin_destroy_session`
+
+只读 resources：
+
+- `xhs://sessions`
+- `xhs://session/{session_id}/state`
+- `xhs://session/{session_id}/diagnostics`
+
+工作流 prompts：
+
+- `xhs_cookie_login_workflow`
+- `xhs_search_open_comment_workflow`
+- `xhs_recover_from_context_error`
+
+Python MCP client 最小示例：
+
+```python
+import anyio
+from mcp import ClientSession
+from mcp.client.streamable_http import streamablehttp_client
+
+
+async def main():
+    async with streamablehttp_client("http://127.0.0.1:8000/mcp/") as (read, write, _):
+        async with ClientSession(read, write) as session:
+            await session.initialize()
+            tools = await session.list_tools()
+            print([tool.name for tool in tools.tools])
+
+            created = await session.call_tool("xhs_session_create", {"purpose": "mcp-demo"})
+            print(created.structuredContent)
+
+
+anyio.run(main)
+```
+
+MCP tool 返回结构和 REST 响应保持一致：
+
+```json
+{
+  "ok": true,
+  "data": {},
+  "meta": {
+    "request_id": "req_xxx",
+    "operation": "xhs_session_create",
+    "retry_count": 0,
+    "warnings": []
+  }
+}
 ```
 
 ## 维护原则
