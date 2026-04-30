@@ -8,7 +8,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 
 from interface_layer.api.responses import error_response
-from interface_layer.api.routes import admin, comments, diagnostics, login, notes, search, sessions
+from interface_layer.api.routes import comments, diagnostics, login, notes, search, sessions
 from interface_layer.mcp import create_mcp_server
 from interface_layer.runtime.base import RuntimeBackend
 from interface_layer.runtime.factory import build_runtime
@@ -38,7 +38,7 @@ def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None 
     app.include_router(notes.router)
     app.include_router(comments.router)
     app.include_router(diagnostics.router)
-    app.include_router(admin.router)
+    app.include_router(sessions.admin_router)
     app.mount("/mcp", mcp_app)
     return app
 
