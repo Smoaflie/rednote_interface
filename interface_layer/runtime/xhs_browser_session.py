@@ -60,10 +60,8 @@ class XhsBrowserSession:
             page = await self.context.new_page()
             self._page = page
             self._created_page = True
-        await page.bring_to_front()
         if "xiaohongshu.com" not in str(getattr(page, "url", "") or ""):
             await page.goto("https://www.xiaohongshu.com/explore", wait_until="domcontentloaded")
-        await page.bring_to_front()
 
     async def cookie_state(self) -> tuple[str, dict[str, str]]:
         cookies = await self.context.cookies()
@@ -156,18 +154,14 @@ class XhsBrowserSession:
         for context in contexts:
             for page in list(context.pages):
                 if "xiaohongshu.com" in str(getattr(page, "url", "") or ""):
-                    await page.bring_to_front()
                     return context, page, False
         context = contexts[0]
         if context.pages:
             page = context.pages[-1]
-            await page.bring_to_front()
             await page.goto("https://www.xiaohongshu.com/explore", wait_until="domcontentloaded")
-            await page.bring_to_front()
             return context, page, False
         page = await context.new_page()
         await page.goto("https://www.xiaohongshu.com/explore", wait_until="domcontentloaded")
-        await page.bring_to_front()
         return context, page, True
 
 
