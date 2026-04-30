@@ -136,6 +136,5 @@ component_responses:
   BackendUnavailable: "错误码：backend_unavailable。可能原因：浏览器运行时、存储、队列或内部依赖不可用。处理建议：wait_and_retry。"
   SessionCreateFailed: "错误码：session_create_failed。可能原因：user_data_dir 创建、持久化或运行时初始化失败。处理建议：inspect_diagnostics。"
   SessionDestroyFailed: "错误码：session_destroy_failed。可能原因：user_data_dir 清理或持久化删除失败。处理建议：inspect_diagnostics。"
-  InvalidRequestOrLoginInput: "错误码：invalid_request、login_required_input。可能原因：请求不符合 schema，或当前登录动作需要 cookie、扫码确认、手机号或短信验证码。处理建议：fix_request 或 login。"
 security:
   admin_api_key: 管理端 API Key。

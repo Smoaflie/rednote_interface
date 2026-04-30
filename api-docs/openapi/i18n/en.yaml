@@ -137,6 +137,5 @@ component_responses:
   BackendUnavailable: "Error code: backend_unavailable. Possible causes: browser runtime, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
   SessionCreateFailed: "Error code: session_create_failed. Possible causes: user_data_dir creation, persistence, or runtime initialization failed. Action: inspect_diagnostics."
   SessionDestroyFailed: "Error code: session_destroy_failed. Possible causes: user_data_dir cleanup or persistence deletion failed. Action: inspect_diagnostics."
-  InvalidRequestOrLoginInput: "Error codes: invalid_request, login_required_input. Possible causes: request does not match schema, or the selected login action needs cookie, QR confirmation, phone number, or SMS code input. Actions: fix_request or login."
 security:
   admin_api_key: Admin API key.

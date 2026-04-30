@@ -48,20 +48,9 @@ async def _interface_error_handler(request: Request, exc: InterfaceError):
 
 
 async def _validation_error_handler(request: Request, exc: RequestValidationError):
-    code = "login_required_input" if await _is_login_input_error(request) else "invalid_request"
-    return error_response(InterfaceError(code, details={"errors": exc.errors()}), _operation_id(request), request.path_params.get("session_id"))
+    return error_response(InterfaceError("invalid_request", details={"errors": exc.errors()}), _operation_id(request), request.path_params.get("session_id"))
 
 
 def _operation_id(request: Request) -> str:
     route = request.scope.get("route")
     return getattr(route, "operation_id", None) or getattr(route, "name", "unknown")
-
-
-async def _is_login_input_error(request: Request) -> bool:
-    if not request.url.path.endswith("/login"):
-        return False
-    try:
-        body = await request.json()
-    except Exception:
-        return False
-    return body.get("action") in {"cookie", "phone_start", "phone_submit"}

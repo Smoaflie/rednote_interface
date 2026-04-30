@@ -223,7 +223,7 @@ paths:
                       data:
                         $ref: "#/components/schemas/LoginStatus"
         "400":
-          $ref: "#/components/responses/InvalidRequestOrLoginInput"
+          $ref: "#/components/responses/InvalidRequest"
         "401":
           $ref: "#/components/responses/InvalidSessionToken"
         "404":
@@ -651,13 +651,6 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
-    InvalidRequestOrLoginInput:
-      description: "Error codes: invalid_request, login_required_input. Possible causes: request does not match schema, or the selected login action needs cookie, QR confirmation, phone number, or SMS code input. Actions: fix_request or login."
-      content:
-        application/json:
-          schema:
-            $ref: "#/components/schemas/ErrorEnvelope"
-
   schemas:
     CreateSessionRequest:
       type: object
@@ -931,7 +924,6 @@ components:
             - invalid_session_token
             - invalid_context
             - stale_context
-            - login_required_input
             - login_required
             - risk_blocked
             - invalid_xsec_token

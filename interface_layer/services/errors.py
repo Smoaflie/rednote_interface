@@ -21,7 +21,6 @@ ERRORS: dict[str, ErrorSpec] = {
     "invalid_session_token": ErrorSpec(401, "invalid session token", False, "bind_session"),
     "invalid_context": ErrorSpec(409, "context does not match current session position", False, "reopen_note"),
     "stale_context": ErrorSpec(409, "context handle is stale", False, "refresh_search"),
-    "login_required_input": ErrorSpec(400, "login action requires more input", False, "login"),
     "login_required": ErrorSpec(401, "login is required", False, "login"),
     "risk_blocked": ErrorSpec(429, "platform risk control blocked the request", False, "inspect_diagnostics"),
     "invalid_xsec_token": ErrorSpec(400, "invalid xsec token", False, "refresh_search"),
