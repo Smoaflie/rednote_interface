@@ -150,7 +150,7 @@ def _unbind(store: SessionStore, session_id: str, token: str) -> dict[str, Any]:
 
 
 def _diagnostics(store: SessionStore, session_id: str, token: str, diagnostics_ref: str | None) -> dict[str, Any]:
-    store.require_token(session_id, token)
+    store.verify_token(session_id, token)
     return success("xhs_diagnostics_get", {"session_id": session_id, "diagnostics_ref": diagnostics_ref, "context": {}}, session_id=session_id)
 
 

@@ -80,7 +80,7 @@ class SessionStore:
             return {"session_id": session_id, "token": record.token, "status": record.status}
 
     def unbind(self, session_id: str, token: str) -> None:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         record.bound = False
         record.token = None
         record.updated_at = _now()
@@ -107,14 +107,14 @@ class SessionStore:
         del self._sessions[session_id]
         self._persistence.delete(session_id)
 
-    def require_token(self, session_id: str, token: str) -> SessionRecord:
+    def verify_token(self, session_id: str, token: str) -> SessionRecord:
         record = self.get(session_id)
         if not record.bound or record.token != token:
             raise InterfaceError("invalid_session_token")
         return record
 
     async def run_login_action(self, session_id: str, request: Any) -> dict[str, Any]:
-        record = self.require_token(session_id, request.token)
+        record = self.verify_token(session_id, request.token)
         payload = request.model_dump(exclude_none=True)
         runtime = await self._runtime_for(record)
         try:
@@ -128,7 +128,7 @@ class SessionStore:
     async def get_login_status(self, session_id: str, token: str | None = None) -> dict[str, Any]:
         record = self.get(session_id)
         if token:
-            self.require_token(session_id, token)
+            self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
             record.login = await runtime.get_login_status()
@@ -139,7 +139,7 @@ class SessionStore:
         return record.login
 
     async def search_posts(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         if record.login.get("state") == "risk_blocked" or record.login.get("risk_triggered"):
             raise InterfaceError("risk_blocked", details={"login": record.login})
         if record.login.get("state") != "ready":
@@ -158,7 +158,7 @@ class SessionStore:
         return {**result, "items": items}
 
     async def open_from_search(self, session_id: str, token: str, search_ref_id: str) -> dict[str, Any]:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         if record.current_context.get("type") != "search":
             raise InterfaceError("stale_context")
         item = record.search_refs.get(search_ref_id)
@@ -172,7 +172,7 @@ class SessionStore:
         return self._set_note(record, result, item)
 
     async def open_by_xsec(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         payload = request.model_dump(exclude={"token"}, exclude_none=True)
         runtime = await self._runtime_for(record)
         try:
@@ -182,7 +182,7 @@ class SessionStore:
         return self._set_note(record, result, payload)
 
     async def root_comments(self, session_id: str, token: str, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         note_context = self._current_note(record, note_handle)
         payload = {**note_context, "cursor": cursor or "", "limit": limit}
         runtime = await self._runtime_for(record)
@@ -194,7 +194,7 @@ class SessionStore:
         return {**result, "note_handle": note_context["note_handle"], "comments": comments}
 
     async def sub_comments(self, session_id: str, token: str, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
-        record = self.require_token(session_id, token)
+        record = self.verify_token(session_id, token)
         root_comment = record.root_comment_handles.get(root_comment_handle)
         if root_comment is None:
             raise InterfaceError("invalid_context")

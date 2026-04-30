@@ -11,5 +11,5 @@ router = APIRouter(prefix="/v1/sessions/{session_id}/diagnostics", tags=["Diagno
 
 @router.get("", operation_id="getDiagnostics")
 def get_diagnostics(session_id: str, token: str, diagnostics_ref: str | None = None, store: SessionStore = Depends(get_store)):
-    store.require_token(session_id, token)
+    store.verify_token(session_id, token)
     return ok("getDiagnostics", {"session_id": session_id, "context": {}}, session_id=session_id)
