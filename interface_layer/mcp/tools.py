@@ -6,8 +6,6 @@ from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
 
 from interface_layer.models.requests import (
-    BindSessionRequest,
-    BackendMode,
     CookieLoginActionRequest,
     CreateSessionRequest,
     FetchRootCommentsRequest,
@@ -40,16 +38,17 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         return _wrap("xhs_session_list", lambda: success("xhs_session_list", {"items": store.list_sessions(bound, status)}))
 
     @mcp.tool(annotations=write)
-    def xhs_session_create(purpose: str | None = None) -> dict[str, Any]:
-        return _wrap(
+    async def xhs_session_create(purpose: str | None = None) -> dict[str, Any]:
+        request = CreateSessionRequest(purpose=purpose)
+        return await _awrap(
             "xhs_session_create",
-            lambda: success("xhs_session_create", store.create_session(purpose, CreateSessionRequest(purpose=purpose).model_dump(exclude={"purpose"}, exclude_none=True))),
+            None,
+            lambda: store.create_session(request.purpose),
         )
 
     @mcp.tool(annotations=write)
-    async def xhs_session_bind(session_id: str, backend_mode: BackendMode | None = None) -> dict[str, Any]:
-        request = BindSessionRequest(backend_mode=backend_mode)
-        return await _awrap("xhs_session_bind", session_id, lambda: store.bind(session_id, request.model_dump(exclude_none=True)))
+    async def xhs_session_bind(session_id: str) -> dict[str, Any]:
+        return await _awrap("xhs_session_bind", session_id, lambda: store.bind(session_id))
 
     @mcp.tool(annotations=write)
     def xhs_session_unbind(session_id: str, token: str) -> dict[str, Any]:

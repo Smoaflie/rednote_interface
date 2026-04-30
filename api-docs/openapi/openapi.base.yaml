@@ -49,7 +49,7 @@ paths:
           required: false
           schema:
             type: string
-            enum: [created, bound, idle, closed]
+            enum: [bound, idle]
       responses:
         "200":
           description: Session list.
@@ -78,7 +78,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create session
-      description: Creates a long-lived isolated identity container with a dedicated user data directory.
+      description: Creates a long-lived isolated identity container with a dedicated browser profile using the service default runtime environment. Runtime handles are ephemeral and are recreated from session.json plus the browser profile when needed.
       operationId: createSession
       requestBody:
         required: false
@@ -115,20 +115,10 @@ paths:
     post:
       tags: [Sessions]
       summary: Bind session
-      description: Claims exclusive use of an idle session and returns an ownership token.
+      description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept runtime or profile configuration.
       operationId: bindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/BindSessionRequest"
-            examples:
-              default:
-                value:
-                  backend_mode: "api"
       responses:
         "200":
           description: Session bound.
@@ -654,46 +644,11 @@ components:
   schemas:
     CreateSessionRequest:
       type: object
+      additionalProperties: false
       properties:
         purpose:
           type: string
           maxLength: 256
-        backend_mode:
-          type: string
-          enum: [api, dom]
-          default: api
-          description: Optional runtime backend mode. api is the default pure API backend; dom is a legacy browser-assisted backend.
-        account_id:
-          type: string
-          description: Optional preferred runtime account id.
-        debug_bypass:
-          type: boolean
-          description: Optional debug flag passed to the runtime.
-        attach_settings:
-          type: object
-          additionalProperties:
-            type: string
-          description: Optional runtime attach settings, such as CDP or profile attach hints.
-
-    BindSessionRequest:
-      type: object
-      properties:
-        backend_mode:
-          type: string
-          enum: [api, dom]
-          default: api
-          description: Optional runtime backend mode. api is the default pure API backend; dom is a legacy browser-assisted backend.
-        account_id:
-          type: string
-          description: Optional preferred runtime account id.
-        debug_bypass:
-          type: boolean
-          description: Optional debug flag passed to the runtime.
-        attach_settings:
-          type: object
-          additionalProperties:
-            type: string
-          description: Optional runtime attach settings, such as CDP or profile attach hints.
 
     TokenRequest:
       type: object
@@ -992,7 +947,7 @@ components:
           type: string
         status:
           type: string
-          enum: [created, bound, idle, closed]
+          enum: [bound, idle]
         purpose:
           type: string
         bound:

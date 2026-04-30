@@ -41,16 +41,20 @@ class SessionStore:
             records = [item for item in records if item.status == status]
         return [item.public_state() for item in records]
 
-    def create_session(self, purpose: str | None, options: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def create_session(self, purpose: str | None) -> dict[str, Any]:
         session_id = _id("sess")
-        user_data_dir = self._profile_root / session_id
-        user_data_dir.mkdir(parents=True, exist_ok=True)
+        session_dir = self._profile_root / session_id
+        user_data_dir = session_dir / "profile"
         record = SessionRecord(
             session_id=session_id,
             purpose=purpose,
             user_data_dir=str(user_data_dir),
-            runtime_options=dict(options or {}),
         )
+        self._ensure_user_data_dir(record)
+        try:
+            record.runtime = await self._runtime.create_session(self._runtime_payload(record))
+        except RuntimeBackendError as exc:
+            raise to_interface_error(exc, operation="create_session") from exc
         self._sessions[session_id] = record
         self._save(record)
         data = {"session_id": session_id, "status": record.status}
@@ -64,22 +68,13 @@ class SessionStore:
         except KeyError as exc:
             raise InterfaceError("session_not_found") from exc
 
-    async def bind(self, session_id: str, options: dict[str, Any] | None = None) -> dict[str, Any]:
+    async def bind(self, session_id: str) -> dict[str, Any]:
         async with self._lock:
             record = self.get(session_id)
             if record.bound:
                 raise InterfaceError("session_busy")
-            record.runtime_options.update(dict(options or {}))
-            if not record.runtime_session_id:
-                payload = self._runtime_payload(record)
-                try:
-                    runtime_state = await self._runtime.create_session(payload)
-                except RuntimeBackendError as exc:
-                    raise to_interface_error(exc, operation="bind") from exc
-                record.runtime_session_id = str(runtime_state.get("runtime_session_id") or "")
             record.token = _id("btok")
             record.bound = True
-            record.status = "bound"
             record.updated_at = _now()
             self._save(record)
             return {"session_id": session_id, "token": record.token, "status": record.status}
@@ -88,7 +83,6 @@ class SessionStore:
         record = self.require_token(session_id, token)
         record.bound = False
         record.token = None
-        record.status = "idle"
         record.updated_at = _now()
         self._save(record)
 
@@ -96,7 +90,6 @@ class SessionStore:
         record = self.get(session_id)
         record.bound = False
         record.token = None
-        record.status = "idle"
         record.updated_at = _now()
         self._save(record)
 
@@ -104,11 +97,13 @@ class SessionStore:
         record = self.get(session_id)
         if record.bound:
             raise InterfaceError("session_busy")
-        if record.runtime_session_id:
+        if record.runtime is not None:
             try:
-                await self._runtime.close_session(record.runtime_session_id)
+                await record.runtime.close()
             except RuntimeBackendError as exc:
                 raise to_interface_error(exc) from exc
+            finally:
+                record.runtime = None
         del self._sessions[session_id]
         self._persistence.delete(session_id)
 
@@ -121,13 +116,11 @@ class SessionStore:
     async def run_login_action(self, session_id: str, request: Any) -> dict[str, Any]:
         record = self.require_token(session_id, request.token)
         payload = request.model_dump(exclude_none=True)
+        runtime = await self._runtime_for(record)
         try:
-            record.login = await self._runtime.run_login_action(self._runtime_id(record), payload)
+            record.login = await runtime.run_login_action(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
-        runtime_session_id = str(record.login.pop("_runtime_session_id", "") or "")
-        if runtime_session_id:
-            record.runtime_session_id = runtime_session_id
         record.updated_at = _now()
         self._save(record)
         return record.login
@@ -136,10 +129,9 @@ class SessionStore:
         record = self.get(session_id)
         if token:
             self.require_token(session_id, token)
-        if not record.runtime_session_id:
-            return record.login
+        runtime = await self._runtime_for(record)
         try:
-            record.login = await self._runtime.get_login_status(record.runtime_session_id)
+            record.login = await runtime.get_login_status()
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
@@ -153,8 +145,9 @@ class SessionStore:
         if record.login.get("state") != "ready":
             raise InterfaceError("login_required")
         payload = request.model_dump(exclude={"token"}, exclude_none=True)
+        runtime = await self._runtime_for(record)
         try:
-            result = await self._runtime.search_posts(self._runtime_id(record), payload)
+            result = await runtime.search_posts(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.search_refs = {}
@@ -171,8 +164,9 @@ class SessionStore:
         item = record.search_refs.get(search_ref_id)
         if item is None:
             raise InterfaceError("stale_context")
+        runtime = await self._runtime_for(record)
         try:
-            result = await self._runtime.open_note_from_search(self._runtime_id(record), item)
+            result = await runtime.open_note_from_search(item)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         return self._set_note(record, result, item)
@@ -180,8 +174,9 @@ class SessionStore:
     async def open_by_xsec(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
         record = self.require_token(session_id, token)
         payload = request.model_dump(exclude={"token"}, exclude_none=True)
+        runtime = await self._runtime_for(record)
         try:
-            result = await self._runtime.open_note_by_xsec(self._runtime_id(record), payload)
+            result = await runtime.open_note_by_xsec(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         return self._set_note(record, result, payload)
@@ -190,8 +185,9 @@ class SessionStore:
         record = self.require_token(session_id, token)
         note_context = self._current_note(record, note_handle)
         payload = {**note_context, "cursor": cursor or "", "limit": limit}
+        runtime = await self._runtime_for(record)
         try:
-            result = await self._runtime.fetch_root_comments(self._runtime_id(record), payload)
+            result = await runtime.fetch_root_comments(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         comments = [self._remember_root_comment(record, item) for item in result.get("comments", [])]
@@ -204,8 +200,9 @@ class SessionStore:
             raise InterfaceError("invalid_context")
         note_context = self._current_note(record, None)
         payload = {**note_context, "root_comment_id": root_comment["root_comment_id"], "cursor": cursor or "", "limit": limit}
+        runtime = await self._runtime_for(record)
         try:
-            result = await self._runtime.fetch_sub_comments(self._runtime_id(record), payload)
+            result = await runtime.fetch_sub_comments(payload)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         normalized = dict(result)
@@ -215,24 +212,22 @@ class SessionStore:
 
     @staticmethod
     def _runtime_payload(record: SessionRecord) -> dict[str, Any]:
-        payload = dict(record.runtime_options)
-        attach_settings = dict(payload.get("attach_settings") or {})
-        attach_settings.pop("user_data_dir", None)
-        payload.update(
-            {
-                "session_id": record.session_id,
-                "purpose": record.purpose,
-                "user_data_dir": record.user_data_dir,
-                "attach_settings": attach_settings,
-            }
-        )
-        return payload
+        return {
+            "session_id": record.session_id,
+            "purpose": record.purpose,
+            "user_data_dir": record.user_data_dir,
+            "attach_settings": {},
+        }
 
-    @staticmethod
-    def _runtime_id(record: SessionRecord) -> str:
-        if not record.runtime_session_id:
-            raise InterfaceError("backend_unavailable")
-        return record.runtime_session_id
+    async def _runtime_for(self, record: SessionRecord):
+        if record.runtime is not None:
+            return record.runtime
+        self._ensure_user_data_dir(record)
+        try:
+            record.runtime = await self._runtime.create_session(self._runtime_payload(record))
+        except RuntimeBackendError as exc:
+            raise to_interface_error(exc, operation="create_session") from exc
+        return record.runtime
 
     @staticmethod
     def _remember_search_item(record: SessionRecord, item: dict[str, Any], index: int) -> dict[str, Any]:
@@ -254,6 +249,10 @@ class SessionStore:
 
     def _save(self, record: SessionRecord) -> None:
         self._persistence.save(record)
+
+    @staticmethod
+    def _ensure_user_data_dir(record: SessionRecord) -> None:
+        Path(record.user_data_dir).mkdir(parents=True, exist_ok=True)
 
     @staticmethod
     def _current_note(record: SessionRecord, note_handle: str | None) -> dict[str, Any]:

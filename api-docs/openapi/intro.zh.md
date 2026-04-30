@@ -14,11 +14,12 @@
 
 session 是一个长期存在的、隔离的小红书身份容器。
 
-每个 session 只拥有一个 `user_data_dir`。不同 session 永远不共享 profile
+每个 session 只拥有一个浏览器 profile 目录。不同 session 永远不共享 profile
 目录。复用登录态意味着复用同一个 `session_id`。
 
-所有 `session_id` 都由接口层生成。调用方只负责保存和复用它，不指定稳定名称，
-也不直接接触文件路径。
+所有 `session_id` 和 profile 都由接口层按默认环境生成。runtime 是 session 内部
+的内存执行对象，程序重启后会从 `session.json` 和 profile 重新创建。调用方只负责
+保存和复用 `session_id`，不指定稳定名称，也不直接接触文件路径。
 
 ## 绑定模型
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 from pathlib import Path
 
 from .session_record import SessionRecord
@@ -21,7 +22,7 @@ class SessionPersistence:
         return records
 
     def save(self, record: SessionRecord) -> None:
-        session_dir = Path(record.user_data_dir)
+        session_dir = self.profile_root / record.session_id
         session_dir.mkdir(parents=True, exist_ok=True)
         target = session_dir / "session.json"
         temp = session_dir / "session.json.tmp"
@@ -32,6 +33,9 @@ class SessionPersistence:
         temp.replace(target)
 
     def delete(self, session_id: str) -> None:
-        target = self.profile_root / session_id / "session.json"
+        root = self.profile_root.resolve()
+        target = (root / session_id).resolve()
+        if target == root or root not in target.parents:
+            return
         if target.exists():
-            target.unlink()
+            shutil.rmtree(target)

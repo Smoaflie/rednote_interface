@@ -33,12 +33,12 @@ operations:
       "200": Session list.
   createSession:
     summary: Create session
-    description: Creates a long-lived isolated identity container with a dedicated user data directory. The session record is written to session.json and can be listed after service restart.
+    description: Creates a long-lived isolated identity container with a dedicated browser profile and the service default runtime environment. Runtime handles are ephemeral and are recreated from session.json plus the browser profile when needed.
     responses:
       "201": Session created.
   bindSession:
     summary: Bind session
-    description: Claims exclusive use of an idle session, initializes the backend runtime, and returns an ownership token. Sessions restored after service restart return to idle and must be rebound.
+    description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept runtime/profile configuration; cookie material is accepted only by the cookie login action.
     responses:
       "200": Session bound.
       "409": Session is already bound.

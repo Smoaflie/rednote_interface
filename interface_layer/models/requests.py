@@ -2,27 +2,17 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 
 
-BackendMode = Literal["api", "dom"]
 SearchSort = Literal["general", "time_descending", "popularity_descending", "comment_descending", "collect_descending"]
 XsecSource = Literal["pc_search", "pc_feed", "pc_user"]
 
 
 class CreateSessionRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     purpose: str | None = Field(default=None, max_length=256)
-    backend_mode: BackendMode | None = None
-    account_id: str | None = None
-    debug_bypass: bool | None = None
-    attach_settings: dict[str, str] = Field(default_factory=dict)
-
-
-class BindSessionRequest(BaseModel):
-    backend_mode: BackendMode | None = None
-    account_id: str | None = None
-    debug_bypass: bool | None = None
-    attach_settings: dict[str, str] = Field(default_factory=dict)
 
 
 class TokenRequest(BaseModel):
