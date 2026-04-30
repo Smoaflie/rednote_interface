@@ -16,6 +16,7 @@ class SessionPersistence:
         for path in sorted(self.profile_root.glob("sess_*/session.json")):
             try:
                 payload = json.loads(path.read_text(encoding="utf-8"))
+                payload["user_data_dir"] = str(path.parent / "profile")
                 records.append(SessionRecord.from_persistent(payload))
             except (OSError, KeyError, TypeError, json.JSONDecodeError):
                 continue

@@ -48,47 +48,62 @@ class MockRuntimeSession:
 
     async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
         keyword = str(payload.get("keyword") or "")
+        raw_item = {
+            "note_id": "65f0example",
+            "title": f"{keyword} 示例笔记",
+            "xsec_token": "mock_xsec_token",
+            "xsec_source": "pc_search",
+            "author": {"nickname": "demo"},
+        }
         result = {
             "keyword": keyword,
             "items": [
                 {
-                    "result_index": 0,
-                    "note_id": "65f0example",
-                    "title": f"{keyword} 示例笔记",
-                    "xsec_token": "mock_xsec_token",
-                    "xsec_source": "pc_search",
-                    "author": {"nickname": "demo"},
+                    "id": raw_item["note_id"],
+                    "note_id": raw_item["note_id"],
+                    "xsec_token": raw_item["xsec_token"],
+                    "xsec_source": raw_item["xsec_source"],
+                    "model_type": "note",
+                    "raw": raw_item,
                 }
             ],
             "cursor": "",
             "has_more": False,
+            "raw": {"items": [raw_item], "cursor": "", "has_more": False},
         }
         return self._runtime_state.set_search_result(result, payload)
 
     async def open_note_from_search(self, search_ref_id: str) -> dict[str, Any]:
         search_item = self._runtime_state.search_item(search_ref_id)
-        result = {"source": "search_ref", "note": {"note_id": search_item["note_id"], "title": search_item.get("title", "")}}
+        raw_item = search_item.get("raw") if isinstance(search_item.get("raw"), dict) else {}
+        raw_note = {"note_id": search_item["note_id"], "title": raw_item.get("title", "")}
+        result = {"source": "search_ref", "note": raw_note, "raw": raw_note}
         return self._runtime_state.set_note(result, search_item)
 
     async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
-        result = {"source": "xsec", "note": {"note_id": payload["note_id"], "title": "xsec note"}}
+        raw_note = {"note_id": payload["note_id"], "title": "xsec note"}
+        result = {"source": "xsec", "note": raw_note, "raw": raw_note}
         return self._runtime_state.set_note(result, payload)
 
     async def fetch_root_comments(self, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
         note_context = self._runtime_state.note_context(note_handle)
+        raw_comment = {"comment_id": "c_demo", "content": "demo", "user": {}}
         result = {
-            "comments": [{"comment_id": "c_demo", "content": "demo", "user": {}}],
+            "comments": [{**raw_comment, "raw": raw_comment}],
             "cursor": "",
             "has_more": False,
+            "raw": {"comments": [raw_comment], "cursor": "", "has_more": False},
         }
         return self._runtime_state.set_root_comments(result, note_context)
 
     async def fetch_sub_comments(self, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
         self._runtime_state.sub_comment_payload(root_comment_handle, cursor, limit)
+        raw_comment = {"comment_id": "sc_demo", "content": "sub demo", "user": {}}
         result = {
-            "comments": [{"comment_id": "sc_demo", "content": "sub demo", "user": {}}],
+            "comments": [{**raw_comment, "raw": raw_comment}],
             "cursor": "",
             "has_more": False,
+            "raw": {"comments": [raw_comment], "cursor": "", "has_more": False},
         }
         return self._runtime_state.set_sub_comments(result, root_comment_handle)
 

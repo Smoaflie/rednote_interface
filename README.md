@@ -82,7 +82,7 @@ session。出于占用安全考虑，重启恢复的 session 会统一变成 `id
 只在 `POST /v1/sessions/{session_id}/login` 且 `action` 为 `cookie` 时传入，并注入
 该 session 的浏览器 profile。
 
-不设置 `XHS_INTERFACE_RUNTIME` 时默认使用 `original`，也就是正常工作模式。只有在做契约测试或演示假数据时，才显式切到 mock：
+不设置 `XHS_INTERFACE_RUNTIME` 时默认使用 `xhs`，也就是正常工作模式。只有在需要测试模式时，才显式切到 mock：
 
 ```powershell
 $env:XHS_INTERFACE_RUNTIME="mock"

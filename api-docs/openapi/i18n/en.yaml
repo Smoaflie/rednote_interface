@@ -59,27 +59,27 @@ operations:
       "200": Login status.
   searchPosts:
     summary: Search posts
-    description: Searches posts and creates current search references within the session.
+    description: Searches posts and creates current search references within the session; the response keeps the original platform search response and original search items.
     responses:
       "200": Search result.
   openNoteFromSearch:
     summary: Open note from search reference
-    description: Opens a note using a search reference created by the latest compatible search context.
+    description: Opens a note using a search reference created by the latest compatible search context; the response keeps the original note object extracted from page state.
     responses:
       "200": Current note context updated.
   openNoteByXsec:
     summary: Open note by xsec
-    description: Opens a note by directly constructing the explorer URL from note_id and xsec parameters.
+    description: Opens a note by directly constructing the explorer URL from note_id and xsec parameters; the response keeps the original note object extracted from page state.
     responses:
       "200": Current note context updated.
   fetchRootComments:
     summary: Fetch root comments
-    description: Fetches root comments for the current note context only.
+    description: Fetches root comments for the current note context only; the response keeps the original platform comment response and original comment items.
     responses:
       "200": Root comments.
   fetchSubComments:
     summary: Fetch sub-comments
-    description: Fetches sub-comments for a root comment handle that belongs to the current note context.
+    description: Fetches sub-comments for a root comment handle that belongs to the current note context; the response keeps the original platform comment response and original comment items.
     responses:
       "200": Sub-comments.
   getDiagnostics:

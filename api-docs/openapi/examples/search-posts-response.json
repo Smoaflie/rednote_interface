@@ -6,13 +6,35 @@
       {
         "search_ref_id": "sref_01hv7ra0c6kd",
         "result_index": 0,
+        "id": "65f0example",
         "note_id": "65f0example",
-        "title": "春季露营装备清单",
-        "author": {
-          "nickname": "demo"
+        "xsec_token": "mock_xsec_token",
+        "xsec_source": "pc_search",
+        "model_type": "note",
+        "raw": {
+          "note_id": "65f0example",
+          "title": "春季露营装备清单",
+          "xsec_token": "mock_xsec_token",
+          "xsec_source": "pc_search",
+          "author": {
+            "nickname": "demo"
+          }
         }
       }
-    ]
+    ],
+    "raw": {
+      "items": [
+        {
+          "note_id": "65f0example",
+          "title": "春季露营装备清单",
+          "xsec_token": "mock_xsec_token",
+          "xsec_source": "pc_search",
+          "author": {
+            "nickname": "demo"
+          }
+        }
+      ]
+    }
   },
   "meta": {
     "request_id": "req_01hv7ra3psj2",

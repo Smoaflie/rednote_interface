@@ -256,7 +256,7 @@ paths:
     post:
       tags: [Search]
       summary: Search posts
-      description: Searches posts and creates current search references within the session.
+      description: Searches posts and creates current search references within the session. The response keeps the original platform search response and original search items under raw fields.
       operationId: searchPosts
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -295,7 +295,7 @@ paths:
     post:
       tags: [Notes]
       summary: Open note from search reference
-      description: Opens a note using a search reference created by the latest compatible search context.
+      description: Opens a note using a search reference created by the latest compatible search context. The response keeps the original note object extracted from page state under raw.
       operationId: openNoteFromSearch
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -330,7 +330,7 @@ paths:
     post:
       tags: [Notes]
       summary: Open note by xsec
-      description: Opens a note by directly constructing the explorer URL from note_id and xsec parameters.
+      description: Opens a note by directly constructing the explorer URL from note_id and xsec parameters. The response keeps the original note object extracted from page state under raw.
       operationId: openNoteByXsec
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -367,7 +367,7 @@ paths:
     post:
       tags: [Comments]
       summary: Fetch root comments
-      description: Fetches root comments for the current note context only.
+      description: Fetches root comments for the current note context only. The response keeps the original platform comment response and original comment items under raw fields.
       operationId: fetchRootComments
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -404,7 +404,7 @@ paths:
     post:
       tags: [Comments]
       summary: Fetch sub-comments
-      description: Fetches sub-comments for a root comment handle that belongs to the current note context.
+      description: Fetches sub-comments for a root comment handle that belongs to the current note context. The response keeps the original platform comment response and original comment items under raw fields.
       operationId: fetchSubComments
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -1030,23 +1030,34 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/SearchPost"
+        raw:
+          type: object
+          additionalProperties: true
+          description: Original platform search response.
 
     SearchPost:
       type: object
       additionalProperties: true
-      required: [search_ref_id, result_index]
+      required: [search_ref_id, result_index, raw]
       properties:
         search_ref_id:
           type: string
         result_index:
           type: integer
+        id:
+          type: string
         note_id:
           type: string
-        title:
+        xsec_token:
           type: string
-        author:
+        xsec_source:
+          type: string
+        model_type:
+          type: string
+        raw:
           type: object
           additionalProperties: true
+          description: Original platform search item.
 
     NoteOpenResult:
       type: object
@@ -1059,6 +1070,10 @@ components:
         note:
           type: object
           additionalProperties: true
+        raw:
+          type: object
+          additionalProperties: true
+          description: Original note object extracted from the platform page state.
 
     RootCommentsResult:
       type: object
@@ -1071,8 +1086,12 @@ components:
             $ref: "#/components/schemas/Comment"
         cursor:
           type: string
-        has_more:
+        hasMore:
           type: boolean
+        raw:
+          type: object
+          additionalProperties: true
+          description: Original platform root-comments response.
 
     SubCommentsResult:
       type: object
@@ -1085,8 +1104,12 @@ components:
             $ref: "#/components/schemas/Comment"
         cursor:
           type: string
-        has_more:
+        hasMore:
           type: boolean
+        raw:
+          type: object
+          additionalProperties: true
+          description: Original platform sub-comments response.
 
     Comment:
       type: object
@@ -1098,9 +1121,18 @@ components:
           type: string
         content:
           type: string
-        user:
+        user_info:
           type: object
           additionalProperties: true
+        target_comment:
+          type: object
+          additionalProperties: true
+        sub_comment_count:
+          type: integer
+        raw:
+          type: object
+          additionalProperties: true
+          description: Original platform comment item.
 
     Diagnostics:
       type: object

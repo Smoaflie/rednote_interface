@@ -58,27 +58,27 @@ operations:
       "200": 登录状态。
   searchPosts:
     summary: 搜索帖子
-    description: 搜索帖子，并在 session 内创建当前搜索引用。
+    description: 搜索帖子，并在 session 内创建当前搜索引用；响应会保留平台原始搜索响应与原始搜索 item。
     responses:
       "200": 搜索结果。
   openNoteFromSearch:
     summary: 通过搜索引用打开帖子
-    description: 使用最近兼容搜索上下文创建的搜索引用打开帖子。
+    description: 使用最近兼容搜索上下文创建的搜索引用打开帖子；响应会保留从页面状态提取的原始帖子对象。
     responses:
       "200": 当前帖子上下文已更新。
   openNoteByXsec:
     summary: 通过 xsec 打开帖子
-    description: 使用 note_id 与 xsec 参数直接构建 explorer 链接并打开帖子。
+    description: 使用 note_id 与 xsec 参数直接构建 explorer 链接并打开帖子；响应会保留从页面状态提取的原始帖子对象。
     responses:
       "200": 当前帖子上下文已更新。
   fetchRootComments:
     summary: 获取根评论
-    description: 仅获取当前帖子上下文下的根评论。
+    description: 仅获取当前帖子上下文下的根评论；响应会保留平台原始评论响应与原始评论 item。
     responses:
       "200": 根评论。
   fetchSubComments:
     summary: 获取子评论
-    description: 获取属于当前帖子上下文的根评论句柄下的子评论。
+    description: 获取属于当前帖子上下文的根评论句柄下的子评论；响应会保留平台原始评论响应与原始评论 item。
     responses:
       "200": 子评论。
   getDiagnostics:

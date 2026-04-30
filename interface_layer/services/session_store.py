@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import secrets
+from contextlib import suppress
 from pathlib import Path
 from typing import Any
 
@@ -98,6 +99,14 @@ class SessionStore:
                 record.runtime = None
         del self._sessions[session_id]
         self._persistence.delete(session_id)
+
+    async def close(self) -> None:
+        records = list(self._sessions.values())
+        for record in records:
+            if record.runtime is None:
+                continue
+            with suppress(Exception):
+                await record.runtime.close()
 
     def verify_token(self, session_id: str, token: str) -> SessionRecord:
         record = self.get(session_id)

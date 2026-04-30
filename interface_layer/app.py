@@ -4,10 +4,10 @@ import os
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 
-from interface_layer.api.responses import error_response
+from interface_layer.api.exception_handlers import interface_error_handler, validation_error_handler
 from interface_layer.api.routes import comments, diagnostics, login, notes, search, sessions
 from interface_layer.mcp import create_mcp_server
 from interface_layer.runtime.base import RuntimeBackend
@@ -25,13 +25,16 @@ def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         async with mcp_server.session_manager.run():
-            yield
+            try:
+                yield
+            finally:
+                await store.close()
 
     app = FastAPI(title="XHS Interface Layer API", version="0.1.0", lifespan=lifespan)
     app.state.session_store = store
     app.state.mcp_server = mcp_server
-    app.add_exception_handler(InterfaceError, _interface_error_handler)
-    app.add_exception_handler(RequestValidationError, _validation_error_handler)
+    app.add_exception_handler(InterfaceError, interface_error_handler)
+    app.add_exception_handler(RequestValidationError, validation_error_handler)
     app.include_router(sessions.router)
     app.include_router(login.router)
     app.include_router(search.router)
@@ -41,16 +44,3 @@ def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None 
     app.include_router(sessions.admin_router)
     app.mount("/mcp", mcp_app)
     return app
-
-
-async def _interface_error_handler(request: Request, exc: InterfaceError):
-    return error_response(exc, _operation_id(request), request.path_params.get("session_id"))
-
-
-async def _validation_error_handler(request: Request, exc: RequestValidationError):
-    return error_response(InterfaceError("invalid_request", details={"errors": exc.errors()}), _operation_id(request), request.path_params.get("session_id"))
-
-
-def _operation_id(request: Request) -> str:
-    route = request.scope.get("route")
-    return getattr(route, "operation_id", None) or getattr(route, "name", "unknown")
