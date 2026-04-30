@@ -36,7 +36,7 @@ paths:
     get:
       tags: [Sessions]
       summary: List sessions
-      description: Returns session state dictionaries for normal application coordination. Sensitive runtime paths, cookies, tokens, and raw diagnostics are not returned.
+      description: Returns session state dictionaries for normal application coordination. Sensitive paths, cookies, tokens, and raw diagnostics are not returned.
       operationId: listSessions
       parameters:
         - name: bound
@@ -78,7 +78,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create session
-      description: Creates a long-lived isolated identity container with a dedicated browser profile using the service default runtime environment. Runtime handles are ephemeral and are recreated from session.json plus the browser profile when needed.
+      description: Creates a long-lived isolated identity container with a dedicated browser profile using the service default environment. Login state and context handles are process-local and reset after service restart.
       operationId: createSession
       requestBody:
         required: false
@@ -115,7 +115,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Bind session
-      description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept runtime or profile configuration.
+      description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept profile configuration.
       operationId: bindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -142,7 +142,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Unbind session
-      description: Releases exclusive use of the session. The browser profile is kept; in-memory runtime context is kept only while the process is alive.
+      description: Releases exclusive use of the session. The browser profile is kept; process-local login state and context handles are kept only while the process is alive.
       operationId: unbindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -624,13 +624,13 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
     BackendUnavailable:
-      description: "Error code: backend_unavailable. Possible causes: browser runtime, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
+      description: "Error code: backend_unavailable. Possible causes: browser, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
     SessionCreateFailed:
-      description: "Error code: session_create_failed. Possible causes: user_data_dir creation, persistence, or runtime initialization failed. Action: inspect_diagnostics."
+      description: "Error code: session_create_failed. Possible causes: user_data_dir creation or persistence failed. Action: inspect_diagnostics."
       content:
         application/json:
           schema:
@@ -952,9 +952,6 @@ components:
           type: string
         bound:
           type: boolean
-        runtime:
-          type: object
-          additionalProperties: true
         login:
           $ref: "#/components/schemas/LoginStatus"
         current_context:

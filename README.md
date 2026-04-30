@@ -74,12 +74,11 @@ browser_data/sessions/<session_id>/profile/
 
 服务重启后，接口层会重新加载已有 session，因此 `GET /v1/sessions` 仍能看到历史
 session。出于占用安全考虑，重启恢复的 session 会统一变成 `idle`，不会保留旧 token
-或运行时句柄；应用层需要重新 bind。runtime 是 session 内部的临时执行对象，不单独持久化。
-登录状态、搜索引用、当前帖子上下文和评论句柄都由 runtime 维护，程序重启后会重置；
-接口层会用 `session.json` 和对应 `profile/` 重新创建 runtime，并在需要时重新验证
-profile 是否仍可登录。
+或临时上下文；应用层需要重新 bind。登录状态、搜索引用、当前帖子上下文和评论句柄
+只在当前服务进程内有效，程序重启后会重置；接口层会在需要时用 `session.json` 和
+对应 `profile/` 继续执行操作，并重新验证 profile 是否仍可登录。
 
-`bind` 只声明当前调用方的独占占用并返回 token，不会接收 runtime/profile 参数。Cookie
+`bind` 只声明当前调用方的独占占用并返回 token，不会接收 profile 参数。Cookie
 只在 `POST /v1/sessions/{session_id}/login` 且 `action` 为 `cookie` 时传入，并注入
 该 session 的浏览器 profile。
 

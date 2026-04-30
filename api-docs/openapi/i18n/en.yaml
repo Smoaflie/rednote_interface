@@ -28,23 +28,23 @@ tags:
 operations:
   listSessions:
     summary: List sessions
-    description: Returns session state dictionaries for normal application coordination. Sensitive runtime paths, cookies, tokens, and raw diagnostics are not returned.
+    description: Returns session state dictionaries for normal application coordination. Sensitive paths, cookies, tokens, and raw diagnostics are not returned.
     responses:
       "200": Session list.
   createSession:
     summary: Create session
-    description: Creates a long-lived isolated identity container with a dedicated browser profile and the service default runtime environment. Runtime handles are ephemeral and are recreated from session.json plus the browser profile when needed.
+    description: Creates a long-lived isolated identity container with a dedicated browser profile and the service default environment. Login state and context handles are process-local and reset after service restart.
     responses:
       "201": Session created.
   bindSession:
     summary: Bind session
-    description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept runtime/profile configuration; cookie material is accepted only by the cookie login action.
+    description: Claims exclusive use of an idle session and returns an ownership token. This endpoint does not accept profile configuration; cookie material is accepted only by the cookie login action.
     responses:
       "200": Session bound.
       "409": Session is already bound.
   unbindSession:
     summary: Unbind session
-    description: Releases exclusive use of the session. The browser profile is kept; in-memory runtime context is kept only while the process is alive.
+    description: Releases exclusive use of the session. The browser profile is kept; process-local login state and context handles are kept only while the process is alive.
     responses:
       "200": Session unbound.
   runLoginAction:
@@ -134,8 +134,8 @@ component_responses:
   InvalidXsecToken: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id/xsec_source. Action: refresh_search."
   RiskBlocked: "Error code: risk_blocked. Possible causes: platform risk control, verification requirement, or network/IP trust issue. Action: inspect_diagnostics."
   RequestFailedOrParserChanged: "Error codes: request_failed, parser_changed. Possible causes: platform request failed after retry, returned unusable data, or response schema changed. Actions: wait_and_retry or contact_admin."
-  BackendUnavailable: "Error code: backend_unavailable. Possible causes: browser runtime, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
-  SessionCreateFailed: "Error code: session_create_failed. Possible causes: user_data_dir creation, persistence, or runtime initialization failed. Action: inspect_diagnostics."
+  BackendUnavailable: "Error code: backend_unavailable. Possible causes: browser, storage, queue, or internal dependency is unavailable. Action: wait_and_retry."
+  SessionCreateFailed: "Error code: session_create_failed. Possible causes: user_data_dir creation or persistence failed. Action: inspect_diagnostics."
   SessionDestroyFailed: "Error code: session_destroy_failed. Possible causes: user_data_dir cleanup or persistence deletion failed. Action: inspect_diagnostics."
 security:
   admin_api_key: Admin API key.

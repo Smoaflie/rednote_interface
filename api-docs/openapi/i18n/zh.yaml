@@ -32,18 +32,18 @@ operations:
       "200": Session 列表。
   createSession:
     summary: 创建 Session
-    description: 使用服务默认运行环境创建一个长期存在的隔离身份容器，并为它分配独立浏览器 profile；runtime 句柄是临时执行对象，需要时会从 session.json 和浏览器 profile 重新创建。
+    description: 使用服务默认环境创建一个长期存在的隔离身份容器，并为它分配独立浏览器 profile；登录状态和上下文句柄只在当前进程内有效，服务重启后会重置。
     responses:
       "201": Session 已创建。
   bindSession:
     summary: 绑定 Session
-    description: 独占一个空闲 session，并返回当前占用 token。该接口不接收 runtime/profile 配置；cookie 只通过 cookie 登录动作传入。
+    description: 独占一个空闲 session，并返回当前占用 token。该接口不接收 profile 配置；cookie 只通过 cookie 登录动作传入。
     responses:
       "200": Session 已绑定。
       "409": Session 已被占用。
   unbindSession:
     summary: 解绑 Session
-    description: 释放 session 的独占占用。浏览器 profile 会保留；内存 runtime 上下文只在当前进程内保留。
+    description: 释放 session 的独占占用。浏览器 profile 会保留；登录状态和上下文句柄只在当前进程内保留。
     responses:
       "200": Session 已解绑。
   runLoginAction:
@@ -133,8 +133,8 @@ component_responses:
   InvalidXsecToken: "错误码：invalid_xsec_token。可能原因：xsec_token 缺失、过期、格式错误，或与 note_id/xsec_source 不匹配。处理建议：refresh_search。"
   RiskBlocked: "错误码：risk_blocked。可能原因：平台风控、验证要求，或网络/IP 信任问题。处理建议：inspect_diagnostics。"
   RequestFailedOrParserChanged: "错误码：request_failed、parser_changed。可能原因：平台请求重试后失败、返回不可用数据，或响应结构变化。处理建议：wait_and_retry 或 contact_admin。"
-  BackendUnavailable: "错误码：backend_unavailable。可能原因：浏览器运行时、存储、队列或内部依赖不可用。处理建议：wait_and_retry。"
-  SessionCreateFailed: "错误码：session_create_failed。可能原因：user_data_dir 创建、持久化或运行时初始化失败。处理建议：inspect_diagnostics。"
+  BackendUnavailable: "错误码：backend_unavailable。可能原因：浏览器、存储、队列或内部依赖不可用。处理建议：wait_and_retry。"
+  SessionCreateFailed: "错误码：session_create_failed。可能原因：user_data_dir 创建或持久化失败。处理建议：inspect_diagnostics。"
   SessionDestroyFailed: "错误码：session_destroy_failed。可能原因：user_data_dir 清理或持久化删除失败。处理建议：inspect_diagnostics。"
 security:
   admin_api_key: 管理端 API Key。

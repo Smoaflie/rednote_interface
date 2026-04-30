@@ -21,10 +21,10 @@ never share a profile directory. Reusing the browser profile means reusing the
 same `session_id`.
 
 The interface layer generates every `session_id` and creates the profile from
-service defaults. Runtime handles are in-memory execution objects owned by the
-session. Login state, search references, the current note context, and comment
-handles live in the runtime and reset after process restart; the runtime is
-recreated from `session.json` and the profile. Callers store and reuse the
+service defaults. Login state, search references, the current note context, and
+comment handles are valid only within the current service process and reset
+after process restart. The interface layer continues operations from
+`session.json` plus the browser profile when needed. Callers store and reuse the
 `session_id`; they do not choose stable names or paths.
 
 ## Binding Model
@@ -39,7 +39,7 @@ GET /v1/sessions
 ```
 
 The list endpoint does not return `user_data_dir`, tokens, cookies, raw
-diagnostics, or other sensitive runtime data.
+diagnostics, or other sensitive internal data.
 
 Before a caller can mutate or crawl through a session, it must bind the session:
 
