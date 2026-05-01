@@ -27,6 +27,13 @@ def create_mcp_server(store: SessionStore) -> FastMCP:
             "以下数据获取工具都要求已经验证 login.state=ready：xhs_search_posts、"
             "xhs_note_open_from_search、xhs_note_open_by_xsec、xhs_comment_fetch_root、"
             "xhs_comment_fetch_sub。Handles 是短期上下文引用，必须与当前 session context 匹配。"
+            "MCP 数据工具默认使用 compact 视图；除非请求发起者明确要求完整字段、原始调试信息或排查解析问题，"
+            "不要传 view='full'。xhs_search_posts 只返回搜索结果摘要和打开帖子所需 handle，"
+            "不是帖子详情；需要分析标题以外的正文、图片、标签、评论或完整互动上下文时，"
+            "必须使用搜索结果中的 note_id 调用 xhs_note_open_from_search 打开帖子后再判断。"
+            "同一个 session_id 是有状态游标：搜索会覆盖 search context，打开帖子会覆盖 note context，"
+            "评论工具依赖当前 note context。因此同一 session_id 下所有数据工具必须严格串行调用，"
+            "不要为了提速并发调用搜索、打开帖子、根评论或子评论工具；如需并行处理多个帖子，必须使用不同 session。"
         ),
         streamable_http_path="/",
         stateless_http=True,

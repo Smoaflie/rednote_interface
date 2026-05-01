@@ -88,31 +88,31 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         filters: SearchFilters | None = None,
         view: Literal["compact", "full"] = "compact",
     ) -> dict[str, Any]:
-        """搜索小红书帖子。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。若没有登录信息且遍历不到 ready session，应停止并索要登录信息，不要新建 session 重试。任务结束后必须 unbind。"""
+        """搜索小红书帖子。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。搜索结果只是候选帖子摘要和 note_id/xsec_token 等打开 handle，不包含完整正文、图片细节或评论；需要分析具体帖子时，必须用返回的 note_id 调用 xhs_note_open_from_search。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。任务结束后必须 unbind。"""
         request = SearchPostsRequest(token=token, keyword=keyword, sort=sort, page=page, page_size=page_size, limit=limit, filters=filters or SearchFilters())
         return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request, _xhs_view(view)))
 
     @mcp.tool(annotations=write)
     async def xhs_note_open_from_search(session_id: str, token: str, note_id: str, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """打开搜索结果中的帖子。note_id 必须来自当前 session 最近一次 xhs_search_posts 结果；本工具会切换当前 note context，同一 session 内必须串行调用。任务结束后必须 unbind。"""
+        """打开搜索结果中的帖子并获取帖子详情。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。搜索结果不能替代本工具：分析正文 desc、图片、标签、作者详情、完整互动数或后续评论前，必须先打开帖子。note_id 必须来自当前 session 最近一次 xhs_search_posts 结果；本工具会切换当前 note context，同一 session 内必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteFromSearchRequest(token=token, note_id=note_id)
         return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.note_id, _xhs_view(view)))
 
     @mcp.tool(annotations=write)
     async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """通过 note_id 和 xsec_token 打开帖子。xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配；本工具会切换当前 note context，必须串行调用。任务结束后必须 unbind。"""
+        """通过 note_id 和 xsec_token 打开帖子并获取帖子详情。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。用于已有可靠 note_id/xsec_token 的场景；若 note_id 来自刚搜索的结果，优先调用 xhs_note_open_from_search。xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配；本工具会切换当前 note context，必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteByXsecRequest(token=token, note_id=note_id, xsec_token=xsec_token)
         return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request, _xhs_view(view)))
 
     @mcp.tool(annotations=write)
     async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 10, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """获取根评论。必须先打开当前 note_id 对应的帖子；cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求评论页或切换帖子。任务结束后必须 unbind。"""
+        """获取当前已打开帖子的根评论。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。必须先用 xhs_note_open_from_search 或 xhs_note_open_by_xsec 打开当前 note_id 对应的帖子；搜索结果本身不能直接获取评论。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求评论页或切换帖子。任务结束后必须 unbind。"""
         request = FetchRootCommentsRequest(token=token, note_id=note_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit, _xhs_view(view)))
 
     @mcp.tool(annotations=write)
     async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 5, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """获取子评论。root_comment_id 和 cursor 必须来自当前 session 最近一次评论结果；同一 session 内不要并发请求子评论、根评论或切换帖子。任务结束后必须 unbind。"""
+        """获取当前已打开帖子下某条根评论的子评论。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。root_comment_id 必须来自当前 session 最近一次 xhs_comment_fetch_root 结果；搜索结果或帖子详情不会提供可直接分页的子评论上下文。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求子评论、根评论或切换帖子。任务结束后必须 unbind。"""
         request = FetchSubCommentsRequest(token=token, root_comment_id=root_comment_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit, _xhs_view(view)))
 
