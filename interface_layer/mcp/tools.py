@@ -49,12 +49,12 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
 
     @mcp.tool(annotations=write)
     async def xhs_session_bind(session_id: str) -> dict[str, Any]:
-        """绑定空闲 session 并获取 token。绑定后必须立刻调用 xhs_login_get_status；只有 login.state=ready 才能继续获取数据。"""
+        """绑定空闲 session 并获取 token。绑定后必须立刻调用 xhs_login_get_status；只有 login.state=ready 才能继续获取数据。同一 session 的后续工具必须串行调用。任务完成、失败或放弃时必须调用 xhs_session_unbind 释放 session。"""
         return await _awrap("xhs_session_bind", session_id, lambda: store.bind(session_id))
 
     @mcp.tool(annotations=write)
     def xhs_session_unbind(session_id: str, token: str) -> dict[str, Any]:
-        """释放已绑定 session。遍历空闲 session 时，凡是 xhs_login_get_status 未返回 ready 的 session，都要 unbind 后再试下一个。"""
+        """释放已绑定 session。每次完成 MCP 任务、遇到不可恢复失败、放弃当前 session 或遍历到未 ready session 时，都必须调用本工具。"""
         request = TokenRequest(token=token)
         return _wrap("xhs_session_unbind", lambda: _unbind(store, session_id, request.token), session_id=session_id)
 
@@ -67,7 +67,7 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         phone: str | None = None,
         code: str | None = None,
     ) -> dict[str, Any]:
-        """执行登录动作。只有用户提供对应登录信息时才调用；没有 cookie、二维码或手机号/验证码时，不要反复创建 session 试登录。"""
+        """执行登录动作。只有用户提供对应登录信息时才调用；没有 cookie、二维码或手机号/验证码时，不要反复创建 session 试登录。同一 session 内不要与其他工具并发。任务结束或失败后记得 unbind。"""
         request = _login_request(token, action, cookie, phone, code)
         return await _awrap("xhs_login_run_action", session_id, lambda: store.run_login_action(session_id, request))
 
@@ -87,37 +87,37 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         limit: int = 20,
         filters: SearchFilters | None = None,
     ) -> dict[str, Any]:
-        """搜索小红书帖子。调用前必须已验证 login.state=ready；若没有登录信息且遍历不到 ready session，应停止并索要登录信息，不要新建 session 重试。"""
+        """搜索小红书帖子。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。若没有登录信息且遍历不到 ready session，应停止并索要登录信息，不要新建 session 重试。任务结束后必须 unbind。"""
         request = SearchPostsRequest(token=token, keyword=keyword, sort=sort, page=page, page_size=page_size, limit=limit, filters=filters or SearchFilters())
         return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request))
 
     @mcp.tool(annotations=write)
     async def xhs_note_open_from_search(session_id: str, token: str, note_id: str) -> dict[str, Any]:
-        """打开搜索结果中的帖子。调用前必须已验证 login.state=ready；note_id 必须来自当前 session 最近一次 xhs_search_posts 结果，不要使用其他 session 或旧搜索的 id。"""
+        """打开搜索结果中的帖子。note_id 必须来自当前 session 最近一次 xhs_search_posts 结果；本工具会切换当前 note context，同一 session 内必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteFromSearchRequest(token=token, note_id=note_id)
         return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.note_id))
 
     @mcp.tool(annotations=write)
     async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str) -> dict[str, Any]:
-        """通过 note_id 和 xsec_token 打开帖子。调用前必须已验证 login.state=ready；xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配。"""
+        """通过 note_id 和 xsec_token 打开帖子。xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配；本工具会切换当前 note context，必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteByXsecRequest(token=token, note_id=note_id, xsec_token=xsec_token)
         return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request))
 
     @mcp.tool(annotations=write)
     async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
-        """获取根评论。调用前必须已验证 login.state=ready，并先打开当前 note_id 对应的帖子；cursor 只能沿用本工具返回的下一页游标。"""
+        """获取根评论。必须先打开当前 note_id 对应的帖子；cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求评论页或切换帖子。任务结束后必须 unbind。"""
         request = FetchRootCommentsRequest(token=token, note_id=note_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit))
 
     @mcp.tool(annotations=write)
     async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 5) -> dict[str, Any]:
-        """获取子评论。调用前必须已验证 login.state=ready；root_comment_id 和 cursor 必须来自当前 session 最近一次评论结果，不要跨帖子或跨 session 复用。"""
+        """获取子评论。root_comment_id 和 cursor 必须来自当前 session 最近一次评论结果；同一 session 内不要并发请求子评论、根评论或切换帖子。任务结束后必须 unbind。"""
         request = FetchSubCommentsRequest(token=token, root_comment_id=root_comment_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit))
 
     @mcp.tool(annotations=read)
     def xhs_diagnostics_get(session_id: str, token: str, diagnostics_ref: str | None = None) -> dict[str, Any]:
-        """读取诊断信息。需要当前 session 的有效 token；用于排查失败原因，不会替代登录验证，也不会让未 ready session 可用。"""
+        """读取诊断信息。需要当前 session 的有效 token；用于排查失败原因，不会替代登录验证，也不会让未 ready session 可用。排查结束后必须 unbind。"""
         return _wrap("xhs_diagnostics_get", lambda: _diagnostics(store, session_id, token, diagnostics_ref), session_id=session_id)
 
     @mcp.tool(annotations=destructive)
