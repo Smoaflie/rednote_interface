@@ -75,9 +75,11 @@ class XhsPlatformClient:
             if exc.code in {"risk_blocked", "login_required"}:
                 raise
             result = await self._browser.goto_search_and_capture(str(payload.get("keyword") or ""))
-        if any(item.get("model_type") != "note" for item in result["items"]):
-            logging.getLogger(__name__).warning("search response contains non-note model_type; inspect normalizer compatibility. response=%r", result)
-        items = [build_search_item(item) for item in result["items"]]
+        items_for_normalization = [item for item in result["items"] if item.get("model_type") != "rec_query"]
+        unknown_types = sorted({str(item.get("model_type")) for item in items_for_normalization if item.get("model_type") != "note"})
+        if unknown_types:
+            logging.getLogger(__name__).warning("search response contains unsupported model_type values: %s", unknown_types)
+        items = [build_search_item(item) for item in items_for_normalization]
         if not items:
             raise RuntimeBackendError("parser_changed", "search parser missed required fields")
         return XhsSearchPage(has_more=result["has_more"], items=items[: payload["limit"]]), result
