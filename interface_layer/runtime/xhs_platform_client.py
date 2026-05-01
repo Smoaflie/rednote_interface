@@ -85,9 +85,13 @@ class XhsPlatformClient:
         if warning_types:
             logging.getLogger(__name__).warning("search response contains unsupported model_type values: %s", warning_types)
         items_for_normalization = [item for item in result["items"] if item.get("model_type") == "note"]
-        items = [build_search_item(item) for item in items_for_normalization]
+        try:
+            items = [build_search_item(item) for item in items_for_normalization]
+        except RuntimeBackendError as exc:
+            _with_raw(exc, result)
+            raise
         if not items:
-            raise RuntimeBackendError("parser_changed", "search parser missed required fields")
+            raise RuntimeBackendError("parser_changed", "search parser missed required fields", {"raw": result})
         return XhsSearchPage(has_more=result["has_more"], items=items[: payload["limit"]]), result
 
     async def open_note(self, payload: dict[str, Any]) -> tuple[XhsNoteDetail, dict[str, Any]]:
@@ -102,22 +106,31 @@ class XhsPlatformClient:
         )
         headers = dict(self._headers)
         html = await self._request("GET", url, headers=headers, return_text=True, throttle_profile="detail")
+        raw_html = {"url": url, "body": html}
         category = classify_note_html(html)
         if category in {"captcha", "risk"}:
-            raise RuntimeBackendError("risk_blocked", f"risk control triggered(html_category={category})", {"note_id": note_id})
+            raise RuntimeBackendError("risk_blocked", f"risk control triggered(html_category={category})", {"note_id": note_id, "raw": raw_html})
         if category == "login_required":
-            raise RuntimeBackendError("login_required", "login is required")
+            raise RuntimeBackendError("login_required", "login is required", {"raw": raw_html})
         if category == "not_found":
-            raise RuntimeBackendError("not_found", "note is unavailable", {"note_id": note_id})
+            raise RuntimeBackendError("not_found", "note is unavailable", {"note_id": note_id, "raw": raw_html})
         note = extract_note_detail_from_html(note_id, html)
         if not note:
-            raise RuntimeBackendError("parser_changed", "note detail parser returned empty", {"note_id": note_id})
-        normalized_note = build_note_detail(note)
+            raise RuntimeBackendError("parser_changed", "note detail parser returned empty", {"note_id": note_id, "raw": raw_html})
+        try:
+            normalized_note = build_note_detail(note)
+        except RuntimeBackendError as exc:
+            _with_raw(exc, {"url": url, "body": note})
+            raise
         return normalized_note, note
 
     async def root_comments(self, payload: dict[str, Any]) -> tuple[XhsRootCommentsData, dict[str, Any]]:
         raw = await self._get_root_comments(payload)
-        comments = [build_comment_item(item) for item in raw["comments"]]
+        try:
+            comments = [build_comment_item(item) for item in raw["comments"]]
+        except RuntimeBackendError as exc:
+            _with_raw(exc, raw)
+            raise
         comments = comments[: payload["limit"]]
         return XhsRootCommentsData(**_comment_page_metadata(raw), comments=comments), raw
 
@@ -135,7 +148,11 @@ class XhsPlatformClient:
             },
             throttle_profile="sub_comment",
         )
-        comments = [build_comment_item(item, is_sub_comment=True) for item in raw["comments"]]
+        try:
+            comments = [build_comment_item(item, is_sub_comment=True) for item in raw["comments"]]
+        except RuntimeBackendError as exc:
+            _with_raw(exc, raw)
+            raise
         return XhsSubCommentsData(**_comment_page_metadata(raw), comments=comments), raw
 
     async def get(self, uri: str, params: dict[str, Any] | None = None, **kwargs: Any) -> dict[str, Any]:
@@ -207,22 +224,22 @@ class XhsPlatformClient:
         kwargs.pop("throttle_profile", None)
         response = await self._client.request(method, url, **kwargs)
         if response.status_code in {429, 461, 471}:
-            raise RuntimeBackendError("risk_blocked", f"risk control triggered(status={response.status_code})")
+            raise RuntimeBackendError("risk_blocked", f"risk control triggered(status={response.status_code})", {"raw": _raw_response(response)})
         if response.status_code == 302:
-            raise RuntimeBackendError("risk_blocked", "risk control triggered(status=302)", {"location": response.headers.get("location", "")})
+            raise RuntimeBackendError("risk_blocked", "risk control triggered(status=302)", {"location": response.headers.get("location", ""), "raw": _raw_response(response)})
         if 500 <= response.status_code < 600:
-            raise RuntimeBackendError("request_failed", f"platform server error(status={response.status_code})")
+            raise RuntimeBackendError("request_failed", f"platform server error(status={response.status_code})", {"raw": _raw_response(response)})
         if return_text:
             return response.text
         try:
             payload = response.json()
         except ValueError as exc:
-            raise RuntimeBackendError("request_failed", f"unexpected response format(status={response.status_code})") from exc
+            raise RuntimeBackendError("request_failed", f"unexpected response format(status={response.status_code})", {"raw": _raw_response(response)}) from exc
         if isinstance(payload, dict) and payload.get("code") == -100:
-            raise RuntimeBackendError("risk_blocked", "risk control triggered(code=-100)")
+            raise RuntimeBackendError("risk_blocked", "risk control triggered(code=-100)", {"raw": _raw_response(response, payload)})
         if isinstance(payload, dict) and payload.get("success"):
             return payload["data"]
-        raise RuntimeBackendError("request_failed", f"platform request failed(status={response.status_code}, code={payload.get('code') if isinstance(payload, dict) else ''})")
+        raise RuntimeBackendError("request_failed", f"platform request failed(status={response.status_code}, code={payload.get('code') if isinstance(payload, dict) else ''})", {"raw": _raw_response(response, payload)})
 
     def _note_detail_html_url(self, *, note_id: str, xsec_source: str, xsec_token: str, from_search: bool = False) -> str:
         if from_search:
@@ -266,3 +283,12 @@ def _normalize_me_user(payload: dict[str, Any]) -> dict[str, str]:
         "user_id": str(payload["user_id"]),
         "nickname": str(payload["nickname"]),
     }
+
+
+def _with_raw(error: RuntimeBackendError, raw: Any) -> RuntimeBackendError:
+    error.details.setdefault("raw", raw)
+    return error
+
+
+def _raw_response(response: Any, body: Any | None = None) -> dict[str, Any]:
+    return {"status_code": response.status_code, "url": str(response.url), "body": response.text if body is None else body}
