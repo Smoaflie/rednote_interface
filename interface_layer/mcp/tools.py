@@ -95,12 +95,12 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 20) -> dict[str, Any]:
+    async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
         request = FetchRootCommentsRequest(token=token, note_id=note_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
+    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 5) -> dict[str, Any]:
         request = FetchSubCommentsRequest(token=token, root_comment_id=root_comment_id, cursor=cursor, limit=limit)
         return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit))
 

@@ -70,8 +70,8 @@ class SearchPostsRequest(BaseModel):
     sort: SearchSort = "general"
     filters: SearchFilters = Field(default_factory=SearchFilters)
     page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=20, ge=1, le=50)
-    limit: int = Field(default=20, ge=1, le=100)
+    page_size: int = Field(default=20, ge=1, le=20)
+    limit: int = Field(default=20, ge=1, le=20)
 
 
 class OpenNoteFromSearchRequest(BaseModel):
@@ -89,11 +89,11 @@ class FetchRootCommentsRequest(BaseModel):
     token: str
     note_id: str
     cursor: str | None = None
-    limit: int = Field(default=20, ge=1, le=50)
+    limit: int = Field(default=10, ge=1, le=10)
 
 
 class FetchSubCommentsRequest(BaseModel):
     token: str
     root_comment_id: str
     cursor: str | None = None
-    limit: int = Field(default=10, ge=1, le=50)
+    limit: int = Field(default=5, ge=1, le=5)

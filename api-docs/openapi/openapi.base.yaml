@@ -756,12 +756,12 @@ components:
         page_size:
           type: integer
           minimum: 1
-          maximum: 50
+          maximum: 20
           default: 20
         limit:
           type: integer
           minimum: 1
-          maximum: 100
+          maximum: 20
           default: 20
 
     SearchFilters:
@@ -828,8 +828,8 @@ components:
         limit:
           type: integer
           minimum: 1
-          maximum: 50
-          default: 20
+          maximum: 10
+          default: 10
 
     FetchSubCommentsRequest:
       type: object
@@ -844,8 +844,8 @@ components:
         limit:
           type: integer
           minimum: 1
-          maximum: 50
-          default: 10
+          maximum: 5
+          default: 5
 
     SuccessEnvelope:
       type: object
