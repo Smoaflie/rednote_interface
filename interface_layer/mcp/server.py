@@ -29,7 +29,7 @@ def create_mcp_server(store: SessionStore) -> FastMCP:
             "xhs_comment_fetch_sub。Handles 是短期上下文引用，必须与当前 session context 匹配。"
         ),
         streamable_http_path="/",
-        stateless_http=False,
+        stateless_http=True,
         json_response=True,
     )
     register_tools(mcp, store)
