@@ -33,7 +33,7 @@ def build_search_item(item: dict[str, Any]) -> XhsSearchItemPayload:
             xsec_token=_value(raw, "xsec_token"),
             model_type=_value(raw, "model_type"),
             note_card_type=_value(note_card, "type"),
-            title=_value(note_card, "display_title"),
+            title=_value(note_card, "display_title") or "",
             user=_search_user(_as_dict(note_card.get("user"))),
             interact_info=_search_interact(_as_dict(note_card.get("interact_info"))),
             cover=_dimensions(_as_dict(note_card.get("cover"))),
