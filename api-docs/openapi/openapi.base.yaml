@@ -748,10 +748,7 @@ components:
           enum: [general, time_descending, popularity_descending, comment_descending, collect_descending]
           default: general
         filters:
-          type: object
-          description: Optional search filter map. Supported keys include filter_note_type, filter_note_time, filter_note_range, filter_pos_distance, and geo.
-          additionalProperties:
-            type: string
+          $ref: "#/components/schemas/SearchFilters"
         page:
           type: integer
           minimum: 1
@@ -766,6 +763,36 @@ components:
           minimum: 1
           maximum: 100
           default: 20
+
+    SearchFilters:
+      type: object
+      description: Optional search filters. Omit the object or use defaults for unrestricted search.
+      additionalProperties: false
+      properties:
+        filter_note_type:
+          type: string
+          description: 笔记类型
+          enum: [不限, 视频笔记, 普通笔记]
+          default: 不限
+        filter_note_time:
+          type: string
+          description: 发布时间
+          enum: [不限, 一天内, 一周内, 半年内]
+          default: 不限
+        filter_note_range:
+          type: string
+          description: 搜索范围
+          enum: [不限, 已看过, 未看过, 已关注]
+          default: 不限
+        filter_pos_distance:
+          type: string
+          description: 位置距离
+          enum: [不限, 同城, 附近]
+          default: 不限
+        geo:
+          type: [string, "null"]
+          description: Base64-encoded location payload required by location-based filters such as 同城 or 附近.
+          default: null
 
     OpenNoteFromSearchRequest:
       type: object

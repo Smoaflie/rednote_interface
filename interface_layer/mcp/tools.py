@@ -16,6 +16,7 @@ from interface_layer.models.requests import (
     PhoneStartLoginActionRequest,
     PhoneSubmitLoginActionRequest,
     QrcodeLoginActionRequest,
+    SearchFilters,
     SearchPostsRequest,
     SearchSort,
     TokenRequest,
@@ -78,9 +79,9 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         page: int = 1,
         page_size: int = 20,
         limit: int = 20,
-        filters: dict[str, Any] | None = None,
+        filters: SearchFilters | None = None,
     ) -> dict[str, Any]:
-        request = SearchPostsRequest(token=token, keyword=keyword, sort=sort, page=page, page_size=page_size, limit=limit, filters=filters or {})
+        request = SearchPostsRequest(token=token, keyword=keyword, sort=sort, page=page, page_size=page_size, limit=limit, filters=filters or SearchFilters())
         return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request))
 
     @mcp.tool(annotations=write)

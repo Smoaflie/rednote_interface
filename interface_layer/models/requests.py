@@ -6,6 +6,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 
 SearchSort = Literal["general", "time_descending", "popularity_descending", "comment_descending", "collect_descending"]
+SearchNoteTypeFilter = Literal["不限", "视频笔记", "普通笔记"]
+SearchNoteTimeFilter = Literal["不限", "一天内", "一周内", "半年内"]
+SearchNoteRangeFilter = Literal["不限", "已看过", "未看过", "已关注"]
+SearchPosDistanceFilter = Literal["不限", "同城", "附近"]
 
 
 class CreateSessionRequest(BaseModel):
@@ -50,11 +54,21 @@ LoginActionRequest = Annotated[
 ]
 
 
+class SearchFilters(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    filter_note_type: SearchNoteTypeFilter = Field(default="不限", description="笔记类型")
+    filter_note_time: SearchNoteTimeFilter = Field(default="不限", description="发布时间")
+    filter_note_range: SearchNoteRangeFilter = Field(default="不限", description="搜索范围")
+    filter_pos_distance: SearchPosDistanceFilter = Field(default="不限", description="位置距离")
+    geo: str | None = Field(default=None, description="Base64-encoded location payload for 同城 or 附近 filters.")
+
+
 class SearchPostsRequest(BaseModel):
     token: str
     keyword: str
     sort: SearchSort = "general"
-    filters: dict[str, str] = Field(default_factory=dict)
+    filters: SearchFilters = Field(default_factory=SearchFilters)
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=20, ge=1, le=50)
     limit: int = Field(default=20, ge=1, le=100)
