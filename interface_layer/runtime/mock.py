@@ -7,6 +7,7 @@ from typing import Any
 from interface_layer.models.xhs_blocks import XhsRootCommentsData, XhsSearchPage, XhsSubCommentsData
 from interface_layer.runtime.xhs_normalizers import build_comment_item, build_note_detail, build_search_item
 from interface_layer.runtime.session_state import RuntimeSessionState
+from interface_layer.runtime.xhs_response_views import XhsResponseView
 
 
 def _id(prefix: str) -> str:
@@ -48,7 +49,7 @@ class MockRuntimeSession:
     async def get_login_status(self) -> dict[str, Any]:
         return dict(self._runtime_state.login)
 
-    async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def search_posts(self, payload: dict[str, Any], view: XhsResponseView = "full") -> dict[str, Any]:
         keyword = str(payload.get("keyword") or "")
         raw_item = {
             "id": "65f0example",
@@ -66,18 +67,18 @@ class MockRuntimeSession:
         }
         raw = {"items": [raw_item], "cursor": "", "has_more": False}
         data = XhsSearchPage(has_more=False, items=[build_search_item(raw_item)])
-        return self._runtime_state.apply_search_result(data, raw, payload)
+        return self._runtime_state.apply_search_result(data, raw, payload, view=view)
 
-    async def open_note_from_search(self, note_id: str) -> dict[str, Any]:
+    async def open_note_from_search(self, note_id: str, view: XhsResponseView = "full") -> dict[str, Any]:
         search_item = self._runtime_state.get_search_item(note_id)
         raw_note = _mock_note_raw(str(search_item["note_id"]))
-        return self._runtime_state.apply_note_result(build_note_detail(raw_note), raw_note)
+        return self._runtime_state.apply_note_result(build_note_detail(raw_note), raw_note, view=view)
 
-    async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def open_note_by_xsec(self, payload: dict[str, Any], view: XhsResponseView = "full") -> dict[str, Any]:
         raw_note = _mock_note_raw(str(payload["note_id"]))
-        return self._runtime_state.apply_note_result(build_note_detail(raw_note), raw_note)
+        return self._runtime_state.apply_note_result(build_note_detail(raw_note), raw_note, view=view)
 
-    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int, view: XhsResponseView = "full") -> dict[str, Any]:
         note_context = self._runtime_state.get_note_context(note_id)
         raw_sub_comment = _mock_comment_raw("sc_demo", sub=True)
         raw_comment = {
@@ -89,14 +90,14 @@ class MockRuntimeSession:
         }
         data = XhsRootCommentsData(cursor="", has_more=False, time=1777588485531, xsec_token="mock_page_xsec", comments=[build_comment_item(raw_comment)])
         raw = {"comments": [raw_comment], "cursor": "", "has_more": False, "time": 1777588485531, "xsec_token": "mock_page_xsec", "user_id": "user_demo"}
-        return self._runtime_state.apply_root_comments_result(data, raw, note_context)
+        return self._runtime_state.apply_root_comments_result(data, raw, note_context, view=view)
 
-    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int, view: XhsResponseView = "full") -> dict[str, Any]:
         self._runtime_state.build_sub_comments_payload(root_comment_id, cursor, limit)
         raw_comment = _mock_comment_raw("sc_demo", sub=True)
         data = XhsSubCommentsData(cursor="", has_more=False, time=1777588485531, xsec_token="mock_page_xsec", comments=[build_comment_item(raw_comment, is_sub_comment=True)])
         raw = {"comments": [raw_comment], "cursor": "", "has_more": False, "time": 1777588485531, "xsec_token": "mock_page_xsec", "user_id": "user_demo"}
-        return self._runtime_state.build_sub_comments_result(data, raw)
+        return self._runtime_state.build_sub_comments_result(data, raw, view=view)
 
     @staticmethod
     def _qr_challenge(sequence: int) -> dict[str, Any]:

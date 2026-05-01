@@ -85,6 +85,7 @@ def build_comment_item(comment: dict[str, Any], *, is_sub_comment: bool = False,
             user_info=_comment_user(_as_dict(raw.get("user_info"))),
             at_users=_comment_users(raw.get("at_users")),
             show_tags=_list_value(raw, "show_tags"),
+            pictures=_comment_pictures(raw.get("pictures")),
         )
         if is_sub_comment:
             return comment_model(
@@ -96,7 +97,6 @@ def build_comment_item(comment: dict[str, Any], *, is_sub_comment: bool = False,
             sub_comment_count=_value(raw, "sub_comment_count"),
             sub_comment_cursor=_value(raw, "sub_comment_cursor"),
             sub_comment_has_more=_value(raw, "sub_comment_has_more"),
-            pictures=_comment_pictures(raw.get("pictures")),
             sub_comments=_sub_comments(raw.get("sub_comments")) if include_sub_comments else None,
         )
     except ValidationError as exc:

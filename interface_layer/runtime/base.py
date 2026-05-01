@@ -27,19 +27,19 @@ class RuntimeSession(Protocol):
     async def get_login_status(self) -> dict[str, Any]:
         raise NotImplementedError
 
-    async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def search_posts(self, payload: dict[str, Any], view: str = "full") -> dict[str, Any]:
         raise NotImplementedError
 
-    async def open_note_from_search(self, note_id: str) -> dict[str, Any]:
+    async def open_note_from_search(self, note_id: str, view: str = "full") -> dict[str, Any]:
         raise NotImplementedError
 
-    async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def open_note_by_xsec(self, payload: dict[str, Any], view: str = "full") -> dict[str, Any]:
         raise NotImplementedError
 
-    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int, view: str = "full") -> dict[str, Any]:
         raise NotImplementedError
 
-    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int, view: str = "full") -> dict[str, Any]:
         raise NotImplementedError
 
 

@@ -108,13 +108,13 @@ class XhsComment(XhsBlock):
     user_info: XhsUserInfo
     at_users: list[XhsUserInfo]
     show_tags: list[str]
+    pictures: list[XhsCommentPicture]
 
 
 class XhsRootComment(XhsComment):
     sub_comment_count: str
     sub_comment_cursor: str
     sub_comment_has_more: bool
-    pictures: list[XhsCommentPicture]
     sub_comments: list[XhsSubComment]
 
 

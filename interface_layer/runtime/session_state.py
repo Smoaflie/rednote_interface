@@ -2,26 +2,22 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import TypeAdapter
-
 from interface_layer.models.xhs_blocks import (
     XhsNoteDetail,
-    XhsNoteOpenResult,
     XhsRootCommentsData,
-    XhsRootCommentsResult,
     XhsRootComment,
     XhsSearchPage,
-    XhsSearchPostsResult,
     XhsSubCommentsData,
-    XhsSubCommentsResult,
 )
 from interface_layer.runtime.base import RuntimeBackendError
-
-_DUMPER = TypeAdapter(Any)
-
-
-def _dump(value: Any) -> Any:
-    return _DUMPER.dump_python(value, mode="json")
+from interface_layer.runtime.xhs_response_views import (
+    XhsResponseView,
+    dump_response,
+    note_response,
+    root_comments_response,
+    search_response,
+    sub_comments_response,
+)
 
 
 def default_login() -> dict[str, Any]:
@@ -57,7 +53,7 @@ class RuntimeSessionState:
         self.login = dict(login)
         return self.login
 
-    def apply_search_result(self, data: XhsSearchPage, raw: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    def apply_search_result(self, data: XhsSearchPage, raw: dict[str, Any], payload: dict[str, Any], *, view: XhsResponseView = "full") -> dict[str, Any]:
         signature = _search_signature(payload)
         if self.search_signature != signature:
             self.search_items = {}
@@ -65,23 +61,22 @@ class RuntimeSessionState:
         for item in data.items:
             self.search_items[item.note_id] = item
         self.current_context = {"type": "search", "keyword": payload["keyword"], "page": payload.get("page", 1)}
-        return _dump(XhsSearchPostsResult(data=data, raw=raw))
+        return search_response(data, raw, view=view)
 
     def get_search_item(self, note_id: str) -> dict[str, Any]:
         item = self.search_items.get(note_id)
         if item is None:
             raise RuntimeBackendError("stale_context", "note_id does not belong to current search context")
-        return _dump(item)
+        return dump_response(item)
 
-    def apply_note_result(self, note: XhsNoteDetail, raw: dict[str, Any]) -> dict[str, Any]:
+    def apply_note_result(self, note: XhsNoteDetail, raw: dict[str, Any], *, view: XhsResponseView = "full") -> dict[str, Any]:
         self.current_context = {
             "type": "note",
             "note_id": note.note_id,
             "note_token": note.xsec_token,
         }
         self.root_comments.clear()
-        response = XhsNoteOpenResult(data=note, raw=raw)
-        return _dump(response)
+        return note_response(note, raw, view=view)
 
     def get_note_context(self, note_id: str) -> dict[str, Any]:
         current = self.current_context
@@ -94,7 +89,7 @@ class RuntimeSessionState:
             "note_token": str(current.get("note_token") or ""),
         }
 
-    def apply_root_comments_result(self, data: XhsRootCommentsData, raw: dict[str, Any], note_context: dict[str, Any]) -> dict[str, Any]:
+    def apply_root_comments_result(self, data: XhsRootCommentsData, raw: dict[str, Any], note_context: dict[str, Any], *, view: XhsResponseView = "full") -> dict[str, Any]:
         comments = []
         for item in data.comments:
             self.root_comments[item.comment_id] = item
@@ -106,8 +101,7 @@ class RuntimeSessionState:
             xsec_token=data.xsec_token,
             comments=comments,
         )
-        response = XhsRootCommentsResult(data=response_data, raw=raw)
-        return _dump(response)
+        return root_comments_response(response_data, raw, view=view)
 
     def build_sub_comments_payload(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
         root_comment = self.root_comments.get(root_comment_id)
@@ -121,7 +115,7 @@ class RuntimeSessionState:
         }
 
     @staticmethod
-    def build_sub_comments_result(data: XhsSubCommentsData, raw: dict[str, Any]) -> dict[str, Any]:
+    def build_sub_comments_result(data: XhsSubCommentsData, raw: dict[str, Any], *, view: XhsResponseView = "full") -> dict[str, Any]:
         response_data = XhsSubCommentsData(
             cursor=data.cursor,
             has_more=data.has_more,
@@ -129,5 +123,4 @@ class RuntimeSessionState:
             xsec_token=data.xsec_token,
             comments=data.comments,
         )
-        response = XhsSubCommentsResult(data=response_data, raw=raw)
-        return _dump(response)
+        return sub_comments_response(response_data, raw, view=view)

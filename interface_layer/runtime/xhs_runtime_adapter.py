@@ -7,6 +7,7 @@ from interface_layer.models.xhs_blocks import XhsNoteDetail, XhsRootCommentsData
 from interface_layer.runtime.base import RuntimeBackendError
 from interface_layer.runtime.browser_profile import BrowserProfile, launch_browser_profile
 from interface_layer.runtime.session_state import RuntimeSessionState
+from interface_layer.runtime.xhs_response_views import XhsResponseView
 from interface_layer.runtime.xhs_browser_session import XhsBrowserSession
 from interface_layer.runtime.xhs_platform_client import XhsPlatformClient
 
@@ -83,32 +84,32 @@ class XhsRuntimeSession:
         except Exception as exc:
             raise _to_backend_error(exc) from exc
 
-    async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def search_posts(self, payload: dict[str, Any], view: XhsResponseView = "full") -> dict[str, Any]:
         client = await self._ensure_client()
         try:
             data: XhsSearchPage
             raw: dict[str, Any]
             data, raw = await client.search_posts(payload)
-            return self._runtime_state.apply_search_result(data, raw, payload)
+            return self._runtime_state.apply_search_result(data, raw, payload, view=view)
         except RuntimeBackendError:
             raise
         except Exception as exc:
             raise _to_backend_error(exc) from exc
 
-    async def open_note_from_search(self, note_id: str) -> dict[str, Any]:
+    async def open_note_from_search(self, note_id: str, view: XhsResponseView = "full") -> dict[str, Any]:
         search_item = self._runtime_state.get_search_item(note_id)
         note: XhsNoteDetail
         raw: dict[str, Any]
         note, raw = await self._open_note({**search_item, "_open_from_search": True})
-        return self._runtime_state.apply_note_result(note, raw)
+        return self._runtime_state.apply_note_result(note, raw, view=view)
 
-    async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def open_note_by_xsec(self, payload: dict[str, Any], view: XhsResponseView = "full") -> dict[str, Any]:
         note: XhsNoteDetail
         raw: dict[str, Any]
         note, raw = await self._open_note(payload)
-        return self._runtime_state.apply_note_result(note, raw)
+        return self._runtime_state.apply_note_result(note, raw, view=view)
 
-    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int, view: XhsResponseView = "full") -> dict[str, Any]:
         note_context = self._runtime_state.get_note_context(note_id)
         payload = {**note_context, "cursor": cursor or "", "limit": limit}
         client = await self._ensure_client()
@@ -116,20 +117,20 @@ class XhsRuntimeSession:
             data: XhsRootCommentsData
             raw: dict[str, Any]
             data, raw = await client.root_comments(payload)
-            return self._runtime_state.apply_root_comments_result(data, raw, note_context)
+            return self._runtime_state.apply_root_comments_result(data, raw, note_context, view=view)
         except RuntimeBackendError:
             raise
         except Exception as exc:
             raise _to_backend_error(exc) from exc
 
-    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int, view: XhsResponseView = "full") -> dict[str, Any]:
         payload = self._runtime_state.build_sub_comments_payload(root_comment_id, cursor, limit)
         client = await self._ensure_client()
         try:
             data: XhsSubCommentsData
             raw: dict[str, Any]
             data, raw = await client.sub_comments(payload)
-            return self._runtime_state.build_sub_comments_result(data, raw)
+            return self._runtime_state.build_sub_comments_result(data, raw, view=view)
         except RuntimeBackendError:
             raise
         except Exception as exc:

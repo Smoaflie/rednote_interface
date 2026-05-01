@@ -139,58 +139,58 @@ class SessionStore:
         self._save(record)
         return login
 
-    async def search_posts(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
+    async def search_posts(self, session_id: str, token: str, request: Any, view: str = "full") -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         await self._verified_login(runtime)
         payload = request.model_dump(exclude={"token"}, exclude_none=True)
         try:
-            result = await runtime.search_posts(payload)
+            result = await runtime.search_posts(payload, view)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
         return result
 
-    async def open_from_search(self, session_id: str, token: str, note_id: str) -> dict[str, Any]:
+    async def open_from_search(self, session_id: str, token: str, note_id: str, view: str = "full") -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.open_note_from_search(note_id)
+            result = await runtime.open_note_from_search(note_id, view)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
         return result
 
-    async def open_by_xsec(self, session_id: str, token: str, request: Any) -> dict[str, Any]:
+    async def open_by_xsec(self, session_id: str, token: str, request: Any, view: str = "full") -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         payload = request.model_dump(exclude={"token"}, exclude_none=True)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.open_note_by_xsec(payload)
+            result = await runtime.open_note_by_xsec(payload, view)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
         return result
 
-    async def root_comments(self, session_id: str, token: str, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def root_comments(self, session_id: str, token: str, note_id: str, cursor: str | None, limit: int, view: str = "full") -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_root_comments(note_id, cursor, limit)
+            result = await runtime.fetch_root_comments(note_id, cursor, limit, view)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
         return result
 
-    async def sub_comments(self, session_id: str, token: str, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def sub_comments(self, session_id: str, token: str, root_comment_id: str, cursor: str | None, limit: int, view: str = "full") -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_sub_comments(root_comment_id, cursor, limit)
+            result = await runtime.fetch_sub_comments(root_comment_id, cursor, limit, view)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()

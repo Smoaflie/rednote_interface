@@ -1328,7 +1328,7 @@ components:
     Comment:
       type: object
       additionalProperties: false
-      required: [comment_id, note_id, content, create_time, ip_location, like_count, status, user_info, at_users, show_tags]
+      required: [comment_id, note_id, content, create_time, ip_location, like_count, status, user_info, at_users, show_tags, pictures]
       properties:
         comment_id:
           type: string
@@ -1354,12 +1354,16 @@ components:
           type: array
           items:
             type: string
+        pictures:
+          type: array
+          items:
+            $ref: "#/components/schemas/CommentPicture"
 
     RootComment:
       allOf:
         - $ref: "#/components/schemas/Comment"
         - type: object
-          required: [sub_comment_count, sub_comment_cursor, sub_comment_has_more, pictures, sub_comments]
+          required: [sub_comment_count, sub_comment_cursor, sub_comment_has_more, sub_comments]
           properties:
             sub_comment_count:
               type: string
@@ -1367,10 +1371,6 @@ components:
               type: string
             sub_comment_has_more:
               type: boolean
-            pictures:
-              type: array
-              items:
-                $ref: "#/components/schemas/CommentPicture"
             sub_comments:
               type: array
               items:

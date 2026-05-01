@@ -33,7 +33,25 @@
             }
           },
           "at_users": [],
-          "show_tags": []
+          "show_tags": [],
+          "pictures": [
+            {
+              "url_pre": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-pre.webp",
+              "url_default": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-default.webp",
+              "info_list": [
+                {
+                  "url": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-pre.webp",
+                  "image_scene": "WB_PRV"
+                },
+                {
+                  "url": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-default.webp",
+                  "image_scene": "WB_DFT"
+                }
+              ],
+              "height": 1600,
+              "width": 1200
+            }
+          ]
         }
       ]
     },
@@ -66,7 +84,25 @@
             "avatar": "https://sns-avatar-qc.xhscdn.com/avatar/example",
             "ai_agent": false,
             "xsec_token": "ABTncIX-mMSCsZrv7xsmT57Q4KOImWwquqjENgcBMxy9M="
-          }
+          },
+          "pictures": [
+            {
+              "url_pre": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-pre.webp",
+              "url_default": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-default.webp",
+              "height": 1600,
+              "width": 1200,
+              "info_list": [
+                {
+                  "url": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-pre.webp",
+                  "image_scene": "WB_PRV"
+                },
+                {
+                  "url": "http://sns-webpic-qc.xhscdn.com/example/sub-comment-default.webp",
+                  "image_scene": "WB_DFT"
+                }
+              ]
+            }
+          ]
         }
       ]
     }
