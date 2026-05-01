@@ -1,25 +1,31 @@
 from __future__ import annotations
 
-import secrets
 from typing import Any
 
+from pydantic import TypeAdapter
+
+from interface_layer.models.xhs_blocks import (
+    XhsNoteDetail,
+    XhsNoteOpenResult,
+    XhsRootCommentsData,
+    XhsRootCommentsResult,
+    XhsRootComment,
+    XhsSearchPage,
+    XhsSearchPostsResult,
+    XhsSubCommentsData,
+    XhsSubCommentsResult,
+)
 from interface_layer.runtime.base import RuntimeBackendError
 
+_DUMPER = TypeAdapter(Any)
 
-def _id(prefix: str) -> str:
-    return f"{prefix}_{secrets.token_hex(8)}"
+
+def _dump(value: Any) -> Any:
+    return _DUMPER.dump_python(value, mode="json")
 
 
 def default_login() -> dict[str, Any]:
     return {"state": "not_started", "required_action": "none"}
-
-
-def _note_id(payload: dict[str, Any]) -> str:
-    return str(payload.get("note_id") or payload.get("id") or "")
-
-
-def _note_token(payload: dict[str, Any]) -> str:
-    return str(payload.get("xsec_token") or payload.get("note_token") or "")
 
 
 def _search_signature(payload: dict[str, Any]) -> tuple[Any, ...]:
@@ -38,8 +44,8 @@ class RuntimeSessionState:
         self.login: dict[str, Any] = default_login()
         self.current_context: dict[str, Any] = {}
         self.search_signature: tuple[Any, ...] | None = None
-        self.search_refs: dict[str, dict[str, Any]] = {}
-        self.root_comment_handles: dict[str, dict[str, Any]] = {}
+        self.search_items: dict[str, Any] = {}
+        self.root_comments: dict[str, XhsRootComment] = {}
 
     def snapshot(self) -> dict[str, Any]:
         return {
@@ -47,82 +53,81 @@ class RuntimeSessionState:
             "current_context": dict(self.current_context),
         }
 
-    def set_login(self, login: dict[str, Any]) -> dict[str, Any]:
+    def apply_login_result(self, login: dict[str, Any]) -> dict[str, Any]:
         self.login = dict(login)
-        return dict(self.login)
+        return self.login
 
-    def set_search_result(self, result: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
+    def apply_search_result(self, data: XhsSearchPage, raw: dict[str, Any], payload: dict[str, Any]) -> dict[str, Any]:
         signature = _search_signature(payload)
         if self.search_signature != signature:
-            self.search_refs = {}
+            self.search_items = {}
             self.search_signature = signature
-        offset = len(self.search_refs)
-        items = [self._remember_search_item(item, offset + index) for index, item in enumerate(result.get("items", []))]
+        for item in data.items:
+            self.search_items[item.note_id] = item
         self.current_context = {"type": "search", "keyword": payload["keyword"], "page": payload.get("page", 1)}
-        return {**result, "items": items}
+        return _dump(XhsSearchPostsResult(data=data, raw=raw))
 
-    def search_item(self, search_ref_id: str) -> dict[str, Any]:
-        item = self.search_refs.get(search_ref_id)
+    def get_search_item(self, note_id: str) -> dict[str, Any]:
+        item = self.search_items.get(note_id)
         if item is None:
-            raise RuntimeBackendError("stale_context", "search reference is stale")
-        return item
+            raise RuntimeBackendError("stale_context", "note_id does not belong to current search context")
+        return _dump(item)
 
-    def set_note(self, result: dict[str, Any], source_payload: dict[str, Any]) -> dict[str, Any]:
-        note = dict(result.get("note") or {})
-        note_id = _note_id(note) or _note_id(source_payload)
-        note_token = _note_token(note) or _note_token(source_payload)
-        note_handle = _id("noteh")
+    def apply_note_result(self, note: XhsNoteDetail, raw: dict[str, Any]) -> dict[str, Any]:
         self.current_context = {
             "type": "note",
-            "note_handle": note_handle,
-            "note_id": note_id,
-            "note_token": note_token,
+            "note_id": note.note_id,
+            "note_token": note.xsec_token,
         }
-        self.root_comment_handles.clear()
-        return {"note_handle": note_handle, **result}
+        self.root_comments.clear()
+        response = XhsNoteOpenResult(data=note, raw=raw)
+        return _dump(response)
 
-    def note_context(self, note_handle: str | None = None) -> dict[str, Any]:
+    def get_note_context(self, note_id: str) -> dict[str, Any]:
         current = self.current_context
         if current.get("type") != "note":
             raise RuntimeBackendError("invalid_context", "current context is not note")
-        if note_handle is not None and note_handle != current.get("note_handle"):
-            raise RuntimeBackendError("invalid_context", "note handle does not match current context")
+        if note_id != current.get("note_id"):
+            raise RuntimeBackendError("invalid_context", "note_id does not match current note context")
         return {
-            "note_handle": str(current.get("note_handle") or ""),
             "note_id": str(current.get("note_id") or ""),
             "note_token": str(current.get("note_token") or ""),
         }
 
-    def set_root_comments(self, result: dict[str, Any], note_context: dict[str, Any]) -> dict[str, Any]:
-        comments = [self._remember_root_comment(item) for item in result.get("comments", [])]
-        return {**result, "note_handle": note_context["note_handle"], "comments": comments}
+    def apply_root_comments_result(self, data: XhsRootCommentsData, raw: dict[str, Any], note_context: dict[str, Any]) -> dict[str, Any]:
+        comments = []
+        for item in data.comments:
+            self.root_comments[item.comment_id] = item
+            comments.append(item)
+        response_data = XhsRootCommentsData(
+            cursor=data.cursor,
+            has_more=data.has_more,
+            time=data.time,
+            xsec_token=data.xsec_token,
+            comments=comments,
+        )
+        response = XhsRootCommentsResult(data=response_data, raw=raw)
+        return _dump(response)
 
-    def sub_comment_payload(self, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
-        root_comment = self.root_comment_handles.get(root_comment_handle)
+    def build_sub_comments_payload(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+        root_comment = self.root_comments.get(root_comment_id)
         if root_comment is None:
-            raise RuntimeBackendError("invalid_context", "root comment handle does not match current context")
+            raise RuntimeBackendError("invalid_context", "root_comment_id does not belong to current note context")
         return {
-            **self.note_context(),
-            "root_comment_id": root_comment["root_comment_id"],
+            **self.get_note_context(root_comment.note_id),
+            "root_comment_id": root_comment.comment_id,
             "cursor": cursor or "",
             "limit": limit,
         }
 
     @staticmethod
-    def set_sub_comments(result: dict[str, Any], root_comment_handle: str) -> dict[str, Any]:
-        normalized = dict(result)
-        if "comments" not in normalized and "subComments" in normalized:
-            normalized["comments"] = normalized["subComments"]
-        return {**normalized, "root_comment_handle": root_comment_handle}
-
-    def _remember_search_item(self, item: dict[str, Any], index: int) -> dict[str, Any]:
-        search_ref_id = _id("sref")
-        normalized = {**item, "result_index": item.get("result_index", index), "search_ref_id": search_ref_id}
-        self.search_refs[search_ref_id] = normalized
-        return normalized
-
-    def _remember_root_comment(self, item: dict[str, Any]) -> dict[str, Any]:
-        root_comment_id = str(item.get("comment_id") or item.get("id") or "")
-        handle = _id("rch")
-        self.root_comment_handles[handle] = {"root_comment_id": root_comment_id, "comment": item}
-        return {**item, "root_comment_handle": handle}
+    def build_sub_comments_result(data: XhsSubCommentsData, raw: dict[str, Any]) -> dict[str, Any]:
+        response_data = XhsSubCommentsData(
+            cursor=data.cursor,
+            has_more=data.has_more,
+            time=data.time,
+            xsec_token=data.xsec_token,
+            comments=data.comments,
+        )
+        response = XhsSubCommentsResult(data=response_data, raw=raw)
+        return _dump(response)

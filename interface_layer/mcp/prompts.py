@@ -17,17 +17,16 @@ def register_prompts(mcp: FastMCP) -> None:
     def search_open_comment_workflow() -> str:
         return (
             "After login is ready, call xhs_search_posts. Open a result with "
-            "xhs_note_open_from_search using the returned search_ref_id. Fetch "
-            "root comments only after a note_handle is returned. Fetch sub "
-            "comments only with root_comment_handle values returned by the root "
-            "comment tool."
+            "xhs_note_open_from_search using a note_id returned by search. Fetch "
+            "root comments with the current note_id after opening the note. Fetch "
+            "sub comments with root_comment_id values returned by the root comment tool."
         )
 
     @mcp.prompt(name="xhs_recover_from_context_error")
     def recover_from_context_error() -> str:
         return (
-            "For stale_context, repeat the search and use a fresh search_ref_id. "
+            "For stale_context, repeat the search and use a note_id from the fresh results. "
             "For invalid_context while fetching comments, reopen the note and "
             "fetch root comments again before requesting sub comments. Do not "
-            "reuse old handles across a new session position."
+            "reuse ids that do not belong to the current session position."
         )

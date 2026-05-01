@@ -16,7 +16,7 @@ tags:
   Login:
     description: Login actions and login status for a bound session.
   Search:
-    description: Search operations that create current search references.
+    description: Search operations that create current searchable note_id context.
   Notes:
     description: Note access operations that set the current note context.
   Comments:
@@ -33,7 +33,7 @@ operations:
       "200": Session list.
   createSession:
     summary: Create session
-    description: Creates a long-lived isolated identity container with a dedicated browser profile and the service default environment. Login state and context handles are process-local and reset after service restart.
+    description: Creates a long-lived isolated identity container with a dedicated browser profile and the service default environment. Login state and runtime context are process-local and reset after service restart.
     responses:
       "201": Session created.
   bindSession:
@@ -44,7 +44,7 @@ operations:
       "409": Session is already bound.
   unbindSession:
     summary: Unbind session
-    description: Releases exclusive use of the session. The browser profile is kept; process-local login state and context handles are kept only while the process is alive.
+    description: Releases exclusive use of the session. The browser profile is kept; process-local login state and runtime context are kept only while the process is alive.
     responses:
       "200": Session unbound.
   runLoginAction:
@@ -59,12 +59,12 @@ operations:
       "200": Login status.
   searchPosts:
     summary: Search posts
-    description: Searches posts and creates current search references within the session; the response keeps the original platform search response and original search items.
+    description: Searches posts and records returned note_id values as the current search context; the response keeps the original platform search response.
     responses:
       "200": Search result.
   openNoteFromSearch:
-    summary: Open note from search reference
-    description: Opens a note using a search reference created by the latest compatible search context; the response keeps the original note object extracted from page state.
+    summary: Open note from search result
+    description: Opens a note by note_id from the current search context; the response keeps the original note object extracted from page state.
     responses:
       "200": Current note context updated.
   openNoteByXsec:
@@ -74,12 +74,12 @@ operations:
       "200": Current note context updated.
   fetchRootComments:
     summary: Fetch root comments
-    description: Fetches root comments for the current note context only; the response keeps the original platform comment response and original comment items.
+    description: Fetches root comments for the current note context only; the response keeps the original platform comment response under one result-level raw field.
     responses:
       "200": Root comments.
   fetchSubComments:
     summary: Fetch sub-comments
-    description: Fetches sub-comments for a root comment handle that belongs to the current note context; the response keeps the original platform comment response and original comment items.
+    description: Fetches sub-comments for a root_comment_id that belongs to the current note context; the response keeps the original platform comment response.
     responses:
       "200": Sub-comments.
   getDiagnostics:
@@ -101,7 +101,7 @@ fields:
   cookie: Required when action is cookie.
   phone: Required when action is phone_start.
   code: Required when action is phone_submit.
-  note_handle_guard: Optional guard. If provided, it must match the current note handle.
+  note_context_guard: Current note context guard. Must match the currently opened note_id.
   token_ownership: Short ownership token. Store securely; it has no TTL.
 meta:
   description: Shared response metadata. Required fields are returned by every operation. Optional fields are omitted when they do not apply; the service does not return null placeholders.
@@ -130,7 +130,7 @@ component_responses:
   SessionOrDiagnosticsNotFound: "Error codes: session_not_found, diagnostics_not_found. Possible causes: session_id does not exist, or diagnostics_ref does not exist/has been cleaned up. Actions: fix_request or inspect_diagnostics."
   SessionBusy: "Error code: session_busy. Possible causes: another token currently owns this session. Action: unbind_or_force_unbind."
   SessionQuotaExceeded: "Error code: session_quota_exceeded. Possible causes: the interface layer has reached its configured session limit. Action: contact_admin."
-  InvalidOrStaleContext: "Error codes: invalid_context, stale_context. Possible causes: handle does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
+  InvalidOrStaleContext: "Error codes: invalid_context, stale_context. Possible causes: supplied platform id does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
   InvalidXsecToken: "Error code: invalid_xsec_token. Possible causes: xsec_token is missing, expired, malformed, or incompatible with note_id. Action: refresh_search."
   RiskBlocked: "Error code: risk_blocked. Possible causes: platform risk control, verification requirement, or network/IP trust issue. Action: inspect_diagnostics."
   RequestFailedOrParserChanged: "Error codes: request_failed, parser_changed. Possible causes: platform request failed after retry, returned unusable data, or response schema changed. Actions: wait_and_retry or contact_admin."

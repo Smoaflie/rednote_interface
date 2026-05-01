@@ -2,11 +2,11 @@
   "ok": false,
   "error": {
     "code": "invalid_context",
-    "message": "root_comment_handle does not belong to the current note context",
+    "message": "root_comment_id does not belong to current note context",
     "retryable": false,
     "action": "reopen_note",
     "details": {
-      "expected_note_handle": "noteh_01hv7rbx1y67"
+      "current_note_id": "690632c500000000040134d0"
     }
   },
   "meta": {

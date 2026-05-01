@@ -12,7 +12,7 @@ router = APIRouter(prefix="/v1/sessions/{session_id}/notes", tags=["Notes"])
 
 @router.post("/open-from-search", operation_id="openNoteFromSearch")
 async def open_from_search(session_id: str, request: OpenNoteFromSearchRequest, store: SessionStore = Depends(get_store)):
-    data = await store.open_from_search(session_id, request.token, request.search_ref_id)
+    data = await store.open_from_search(session_id, request.token, request.note_id)
     return ok("openNoteFromSearch", data, session_id=session_id)
 
 

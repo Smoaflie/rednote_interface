@@ -152,11 +152,11 @@ class SessionStore:
         self._save(record)
         return result
 
-    async def open_from_search(self, session_id: str, token: str, search_ref_id: str) -> dict[str, Any]:
+    async def open_from_search(self, session_id: str, token: str, note_id: str) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.open_note_from_search(search_ref_id)
+            result = await runtime.open_note_from_search(note_id)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
@@ -175,22 +175,22 @@ class SessionStore:
         self._save(record)
         return result
 
-    async def root_comments(self, session_id: str, token: str, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def root_comments(self, session_id: str, token: str, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_root_comments(note_handle, cursor, limit)
+            result = await runtime.fetch_root_comments(note_id, cursor, limit)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()
         self._save(record)
         return result
 
-    async def sub_comments(self, session_id: str, token: str, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
+    async def sub_comments(self, session_id: str, token: str, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
         record = self.verify_token(session_id, token)
         runtime = await self._runtime_for(record)
         try:
-            result = await runtime.fetch_sub_comments(root_comment_handle, cursor, limit)
+            result = await runtime.fetch_sub_comments(root_comment_id, cursor, limit)
         except RuntimeBackendError as exc:
             raise to_interface_error(exc) from exc
         record.updated_at = _now()

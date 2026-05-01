@@ -85,9 +85,9 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request))
 
     @mcp.tool(annotations=write)
-    async def xhs_note_open_from_search(session_id: str, token: str, search_ref_id: str) -> dict[str, Any]:
-        request = OpenNoteFromSearchRequest(token=token, search_ref_id=search_ref_id)
-        return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.search_ref_id))
+    async def xhs_note_open_from_search(session_id: str, token: str, note_id: str) -> dict[str, Any]:
+        request = OpenNoteFromSearchRequest(token=token, note_id=note_id)
+        return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.note_id))
 
     @mcp.tool(annotations=write)
     async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str) -> dict[str, Any]:
@@ -95,14 +95,14 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_root(session_id: str, token: str, note_handle: str | None = None, cursor: str | None = None, limit: int = 20) -> dict[str, Any]:
-        request = FetchRootCommentsRequest(token=token, note_handle=note_handle, cursor=cursor, limit=limit)
-        return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_handle, request.cursor, request.limit))
+    async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 20) -> dict[str, Any]:
+        request = FetchRootCommentsRequest(token=token, note_id=note_id, cursor=cursor, limit=limit)
+        return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_handle: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
-        request = FetchSubCommentsRequest(token=token, root_comment_handle=root_comment_handle, cursor=cursor, limit=limit)
-        return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_handle, request.cursor, request.limit))
+    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
+        request = FetchSubCommentsRequest(token=token, root_comment_id=root_comment_id, cursor=cursor, limit=limit)
+        return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit))
 
     @mcp.tool(annotations=read)
     def xhs_diagnostics_get(session_id: str, token: str, diagnostics_ref: str | None = None) -> dict[str, Any]:

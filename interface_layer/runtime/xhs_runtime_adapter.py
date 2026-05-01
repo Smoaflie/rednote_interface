@@ -3,8 +3,9 @@ from __future__ import annotations
 from http.cookies import SimpleCookie
 from typing import Any
 
+from interface_layer.models.xhs_blocks import XhsNoteDetail, XhsRootCommentsData, XhsSearchPage, XhsSubCommentsData
 from interface_layer.runtime.base import RuntimeBackendError
-from interface_layer.runtime.browser_profile import launch_browser_profile
+from interface_layer.runtime.browser_profile import BrowserProfile, launch_browser_profile
 from interface_layer.runtime.session_state import RuntimeSessionState
 from interface_layer.runtime.xhs_browser_session import XhsBrowserSession
 from interface_layer.runtime.xhs_platform_client import XhsPlatformClient
@@ -64,7 +65,7 @@ class XhsRuntimeSession:
         try:
             action = payload.get("action")
             if action == "cookie":
-                return self._runtime_state.set_login(await self._login_by_cookie(payload))
+                return self._runtime_state.apply_login_result(await self._login_by_cookie(payload))
             if action in {"qrcode", "phone_start", "phone_submit"}:
                 raise RuntimeBackendError("not_supported", "login action is not implemented")
             return await self.get_login_status()
@@ -76,7 +77,7 @@ class XhsRuntimeSession:
     async def get_login_status(self) -> dict[str, Any]:
         client = await self._ensure_client()
         try:
-            return self._runtime_state.set_login(await client.login_status())
+            return self._runtime_state.apply_login_result(await client.login_status())
         except RuntimeBackendError:
             raise
         except Exception as exc:
@@ -85,40 +86,50 @@ class XhsRuntimeSession:
     async def search_posts(self, payload: dict[str, Any]) -> dict[str, Any]:
         client = await self._ensure_client()
         try:
-            result = await client.search_posts(payload)
-            return self._runtime_state.set_search_result(result, payload)
+            data: XhsSearchPage
+            raw: dict[str, Any]
+            data, raw = await client.search_posts(payload)
+            return self._runtime_state.apply_search_result(data, raw, payload)
         except RuntimeBackendError:
             raise
         except Exception as exc:
             raise _to_backend_error(exc) from exc
 
-    async def open_note_from_search(self, search_ref_id: str) -> dict[str, Any]:
-        search_item = self._runtime_state.search_item(search_ref_id)
-        result = await self._open_note({**search_item, "_open_from_search": True})
-        return self._runtime_state.set_note(result, search_item)
+    async def open_note_from_search(self, note_id: str) -> dict[str, Any]:
+        search_item = self._runtime_state.get_search_item(note_id)
+        note: XhsNoteDetail
+        raw: dict[str, Any]
+        note, raw = await self._open_note({**search_item, "_open_from_search": True})
+        return self._runtime_state.apply_note_result(note, raw)
 
     async def open_note_by_xsec(self, payload: dict[str, Any]) -> dict[str, Any]:
-        result = await self._open_note(payload)
-        return self._runtime_state.set_note(result, payload)
+        note: XhsNoteDetail
+        raw: dict[str, Any]
+        note, raw = await self._open_note(payload)
+        return self._runtime_state.apply_note_result(note, raw)
 
-    async def fetch_root_comments(self, note_handle: str | None, cursor: str | None, limit: int) -> dict[str, Any]:
-        note_context = self._runtime_state.note_context(note_handle)
+    async def fetch_root_comments(self, note_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+        note_context = self._runtime_state.get_note_context(note_id)
         payload = {**note_context, "cursor": cursor or "", "limit": limit}
         client = await self._ensure_client()
         try:
-            result = await client.root_comments(payload)
-            return self._runtime_state.set_root_comments(result, note_context)
+            data: XhsRootCommentsData
+            raw: dict[str, Any]
+            data, raw = await client.root_comments(payload)
+            return self._runtime_state.apply_root_comments_result(data, raw, note_context)
         except RuntimeBackendError:
             raise
         except Exception as exc:
             raise _to_backend_error(exc) from exc
 
-    async def fetch_sub_comments(self, root_comment_handle: str, cursor: str | None, limit: int) -> dict[str, Any]:
-        payload = self._runtime_state.sub_comment_payload(root_comment_handle, cursor, limit)
+    async def fetch_sub_comments(self, root_comment_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+        payload = self._runtime_state.build_sub_comments_payload(root_comment_id, cursor, limit)
         client = await self._ensure_client()
         try:
-            result = await client.sub_comments(payload)
-            return self._runtime_state.set_sub_comments(result, root_comment_handle)
+            data: XhsSubCommentsData
+            raw: dict[str, Any]
+            data, raw = await client.sub_comments(payload)
+            return self._runtime_state.build_sub_comments_result(data, raw)
         except RuntimeBackendError:
             raise
         except Exception as exc:
@@ -131,7 +142,7 @@ class XhsRuntimeSession:
         await browser.apply_cookie_header(cookie)
         return await client.login_status()
 
-    async def _open_note(self, payload: dict[str, Any]) -> dict[str, Any]:
+    async def _open_note(self, payload: dict[str, Any]) -> tuple[XhsNoteDetail, dict[str, Any]]:
         client = await self._ensure_client()
         try:
             return await client.open_note(payload)
@@ -171,7 +182,7 @@ class XhsRuntimeSession:
         if not user_data_dir:
             raise RuntimeBackendError("missing_params", "user_data_dir is required")
         browser: XhsBrowserSession | None = None
-        profile = None
+        profile: BrowserProfile | None = None
         try:
             profile = await launch_browser_profile(user_data_dir)
             browser = XhsBrowserSession(profile)

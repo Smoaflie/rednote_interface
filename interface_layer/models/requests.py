@@ -62,7 +62,7 @@ class SearchPostsRequest(BaseModel):
 
 class OpenNoteFromSearchRequest(BaseModel):
     token: str
-    search_ref_id: str
+    note_id: str
 
 
 class OpenNoteByXsecRequest(BaseModel):
@@ -73,13 +73,13 @@ class OpenNoteByXsecRequest(BaseModel):
 
 class FetchRootCommentsRequest(BaseModel):
     token: str
-    note_handle: str | None = None
+    note_id: str
     cursor: str | None = None
     limit: int = Field(default=20, ge=1, le=50)
 
 
 class FetchSubCommentsRequest(BaseModel):
     token: str
-    root_comment_handle: str
+    root_comment_id: str
     cursor: str | None = None
     limit: int = Field(default=10, ge=1, le=50)

@@ -103,7 +103,7 @@ function localize(base, translations) {
   schemas.CookieLoginActionRequest.properties.cookie.description = fields.cookie;
   schemas.PhoneStartLoginActionRequest.properties.phone.description = fields.phone;
   schemas.PhoneSubmitLoginActionRequest.properties.code.description = fields.code;
-  schemas.FetchRootCommentsRequest.properties.note_handle.description = fields.note_handle_guard;
+  schemas.FetchRootCommentsRequest.properties.note_id.description = fields.note_context_guard;
   schemas.SessionBound.properties.token.description = fields.token_ownership;
 
   const metaFields = requirePath(translations, "meta");

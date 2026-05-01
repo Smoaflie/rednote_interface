@@ -17,8 +17,8 @@ session 是一个长期存在的、隔离的小红书身份容器。
 每个 session 只拥有一个浏览器 profile 目录。不同 session 永远不共享 profile
 目录。复用浏览器 profile 意味着复用同一个 `session_id`。
 
-所有 `session_id` 和 profile 都由接口层按默认环境生成。登录状态、搜索引用、当前帖子
-上下文和评论句柄只在当前服务进程内有效，程序重启后会重置。接口层会在需要时从
+所有 `session_id` 和 profile 都由接口层按默认环境生成。登录状态、当前搜索结果、
+当前帖子上下文和评论上下文只在当前服务进程内有效，程序重启后会重置。接口层会在需要时从
 `session.json` 和 profile 继续执行操作。调用方只负责保存和复用 `session_id`，
 不指定稳定名称，也不直接接触文件路径。
 
@@ -90,32 +90,29 @@ GET /v1/sessions/{session_id}/login/status
 
 接口层以 session 内部的当前位置为准。
 
-搜索会创建搜索引用。通过搜索引用或 xsec 参数打开帖子，会切换当前帖子上下文。
+搜索会记录当前搜索结果中的 `note_id`。通过当前搜索结果中的 `note_id` 或 xsec
+参数打开帖子，会切换当前帖子上下文。
 评论操作只能作用于当前帖子上下文。
 
-一旦切换到新帖子，旧帖子的评论句柄立即失效。
+一旦切换到新帖子，旧帖子的根评论上下文立即失效。
 
-这能避免“已经打开 B 帖子，却误用 A 帖子的句柄继续抓评论”这类错误。
+这能避免“已经打开 B 帖子，却误用 A 帖子的 `comment_id` 继续抓评论”这类错误。
 
-## 句柄
+## 上下文校验
 
-接口层对外返回内部句柄：
+接口层不对外返回内部句柄。应用层直接使用平台原始 id：
 
-- `search_ref_id`
-- `note_handle`
-- `root_comment_handle`
+- `note_id`
+- `comment_id`
 
-句柄不是平台原始 token。它们是 session 内部上下文的短期引用，用来校验操作是否
-符合当前位置。
-
-搜索引用直接挂在搜索结果 item 上，根评论句柄直接挂在评论 item 上。接口不返回
-与数据列表分离的平行句柄数组，避免应用层按 index 对齐时打开错误帖子或评论。
+runtime 在内存中记录当前搜索结果和当前帖子评论结果。传入的 id 不属于当前上下文时，
+接口返回 `stale_context` 或 `invalid_context`。
 
 ## 帖子访问
 
 帖子接口贴合真实平台访问路径：
 
-- `open-from-search`：从当前搜索引用打开帖子。
+- `open-from-search`：用当前搜索上下文中的 `note_id` 打开帖子。
 - `open-by-xsec`：用 `note_id`、`xsec_token` 构建 pc_share 访问链接。
 
 两个接口都会更新当前帖子上下文，并返回帖子详情。
@@ -148,7 +145,7 @@ GET /v1/sessions/{session_id}/diagnostics
   "ok": false,
   "error": {
     "code": "invalid_context",
-    "message": "root_comment_handle does not belong to the current note context",
+    "message": "root_comment_id does not belong to current note context",
     "retryable": false,
     "action": "reopen_note",
     "details": {}

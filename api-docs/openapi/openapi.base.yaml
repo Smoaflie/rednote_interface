@@ -22,7 +22,7 @@ tags:
   - name: Login
     description: Login actions and login status for a bound session.
   - name: Search
-    description: Search operations that create current search references.
+    description: Search operations that create current searchable note_id context.
   - name: Notes
     description: Note access operations that set the current note context.
   - name: Comments
@@ -78,7 +78,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Create session
-      description: Creates a long-lived isolated identity container with a dedicated browser profile using the service default environment. Login state and context handles are process-local and reset after service restart.
+      description: Creates a long-lived isolated identity container with a dedicated browser profile using the service default environment. Login state and runtime context are process-local and reset after service restart.
       operationId: createSession
       requestBody:
         required: false
@@ -142,7 +142,7 @@ paths:
     post:
       tags: [Sessions]
       summary: Unbind session
-      description: Releases exclusive use of the session. The browser profile is kept; process-local login state and context handles are kept only while the process is alive.
+      description: Releases exclusive use of the session. The browser profile is kept; process-local login state and runtime context are kept only while the process is alive.
       operationId: unbindSession
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -256,7 +256,7 @@ paths:
     post:
       tags: [Search]
       summary: Search posts
-      description: Searches posts and creates current search references within the session. The response keeps the original platform search response and original search items under raw fields.
+      description: Searches posts and records returned note_id values as the current search context. The response keeps the original platform search response under one result-level raw field.
       operationId: searchPosts
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -278,6 +278,9 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/SearchPostsResult"
+              examples:
+                searchPosts:
+                  externalValue: ./examples/search-posts-response.json
         "400":
           $ref: "#/components/responses/InvalidRequest"
         "401":
@@ -294,8 +297,8 @@ paths:
   /v1/sessions/{session_id}/notes/open-from-search:
     post:
       tags: [Notes]
-      summary: Open note from search reference
-      description: Opens a note using a search reference created by the latest compatible search context. The response keeps the original note object extracted from page state under raw.
+      summary: Open note from search result
+      description: Opens a note by note_id from the current compatible search context. The response keeps the original note object extracted from page state under raw.
       operationId: openNoteFromSearch
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -317,6 +320,9 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/NoteOpenResult"
+              examples:
+                openNote:
+                  externalValue: ./examples/open-note-response.json
         "401":
           $ref: "#/components/responses/InvalidSessionToken"
         "404":
@@ -352,6 +358,9 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/NoteOpenResult"
+              examples:
+                openNote:
+                  externalValue: ./examples/open-note-response.json
         "400":
           $ref: "#/components/responses/InvalidXsecToken"
         "401":
@@ -367,7 +376,7 @@ paths:
     post:
       tags: [Comments]
       summary: Fetch root comments
-      description: Fetches root comments for the current note context only. The response keeps the original platform comment response and original comment items under raw fields.
+      description: Fetches root comments for the current note context only. The response keeps the original platform comment response under one result-level raw field.
       operationId: fetchRootComments
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -389,6 +398,9 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/RootCommentsResult"
+              examples:
+                rootComments:
+                  externalValue: ./examples/root-comments-response.json
         "401":
           $ref: "#/components/responses/InvalidSessionToken"
         "404":
@@ -404,7 +416,7 @@ paths:
     post:
       tags: [Comments]
       summary: Fetch sub-comments
-      description: Fetches sub-comments for a root comment handle that belongs to the current note context. The response keeps the original platform comment response and original comment items under raw fields.
+      description: Fetches sub-comments for a root_comment_id that belongs to the current note context. The response keeps the original platform comment response under one result-level raw field.
       operationId: fetchSubComments
       parameters:
         - $ref: "#/components/parameters/SessionId"
@@ -426,6 +438,9 @@ paths:
                     properties:
                       data:
                         $ref: "#/components/schemas/SubCommentsResult"
+              examples:
+                sub_comments:
+                  externalValue: ./examples/sub-comments-response.json
         "401":
           $ref: "#/components/responses/InvalidSessionToken"
         "404":
@@ -600,7 +615,7 @@ components:
           schema:
             $ref: "#/components/schemas/ErrorEnvelope"
     InvalidOrStaleContext:
-      description: "Error codes: invalid_context, stale_context. Possible causes: handle does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
+      description: "Error codes: invalid_context, stale_context. Possible causes: supplied platform id does not match the current session position, or was invalidated by a later operation. Actions: reopen_note or refresh_search."
       content:
         application/json:
           schema:
@@ -754,11 +769,11 @@ components:
 
     OpenNoteFromSearchRequest:
       type: object
-      required: [token, search_ref_id]
+      required: [token, note_id]
       properties:
         token:
           type: string
-        search_ref_id:
+        note_id:
           type: string
 
     OpenNoteByXsecRequest:
@@ -774,13 +789,13 @@ components:
 
     FetchRootCommentsRequest:
       type: object
-      required: [token]
+      required: [token, note_id]
       properties:
         token:
           type: string
-        note_handle:
+        note_id:
           type: string
-          description: Optional guard. If provided, it must match the current note handle.
+          description: Must match the currently opened note context.
         cursor:
           type: string
         limit:
@@ -791,11 +806,11 @@ components:
 
     FetchSubCommentsRequest:
       type: object
-      required: [token, root_comment_handle]
+      required: [token, root_comment_id]
       properties:
         token:
           type: string
-        root_comment_handle:
+        root_comment_id:
           type: string
         cursor:
           type: string
@@ -918,8 +933,8 @@ components:
           type: string
         status:
           type: string
-          enum: [created]
-          example: created
+          enum: [idle]
+          example: idle
 
     SessionBound:
       type: object
@@ -971,16 +986,22 @@ components:
       properties:
         state:
           type: string
-          enum: [not_started, waiting_qr_scan, waiting_qr_confirm, waiting_sms, ready, failed, risk_blocked]
+          enum: [not_started, waiting_qr_scan, waiting_qr_confirm, waiting_sms, ready, failed, risk_blocked, login_required]
         required_action:
           type: string
-          enum: [none, scan_qr, confirm_qr, submit_sms_code, retry_login, inspect_diagnostics]
+          enum: [none, scan_qr, confirm_qr, submit_sms_code, retry_login, inspect_diagnostics, cookie]
           default: none
         challenge:
           $ref: "#/components/schemas/LoginChallenge"
         login_user:
           type: object
           additionalProperties: true
+        red_id:
+          type: string
+        user_id:
+          type: string
+        nickname:
+          type: string
         last_error:
           $ref: "#/components/schemas/ApiError"
 
@@ -1019,53 +1040,63 @@ components:
 
     SearchPostsResult:
       type: object
+      required: [data, raw]
       properties:
-        keyword:
-          type: string
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/SearchPost"
+        data:
+          $ref: "#/components/schemas/SearchPostsData"
         raw:
           type: object
           additionalProperties: true
           description: Original platform search response.
 
+    SearchPostsData:
+      type: object
+      required: [has_more, items]
+      properties:
+        has_more:
+          type: boolean
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/SearchPost"
+
     SearchPost:
       type: object
-      additionalProperties: true
-      required: [search_ref_id, result_index, raw]
+      additionalProperties: false
+      required: [note_id, xsec_token, model_type, note_card_type, title, user, interact_info, cover, image_list, corner_tag_info]
       properties:
-        search_ref_id:
-          type: string
-        result_index:
-          type: integer
-        id:
-          type: string
         note_id:
           type: string
+          description: Mapped from the platform search item id.
         xsec_token:
-          type: string
-        xsec_source:
           type: string
         model_type:
           type: string
-        raw:
-          type: object
-          additionalProperties: true
-          description: Original platform search item.
-
+        note_card_type:
+          type: string
+        title:
+          type: string
+          description: Mapped from platform note_card.display_title.
+        user:
+          $ref: "#/components/schemas/UserInfo"
+        interact_info:
+          $ref: "#/components/schemas/InteractInfo"
+        cover:
+          $ref: "#/components/schemas/Dimensions"
+        image_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/Dimensions"
+        corner_tag_info:
+          type: array
+          items:
+            $ref: "#/components/schemas/CornerTagInfo"
     NoteOpenResult:
       type: object
+      required: [data, raw]
       properties:
-        note_handle:
-          type: string
-        source:
-          type: string
-          enum: [search_ref, xsec]
-        note:
-          type: object
-          additionalProperties: true
+        data:
+          $ref: "#/components/schemas/NoteDetail"
         raw:
           type: object
           additionalProperties: true
@@ -1073,62 +1104,286 @@ components:
 
     RootCommentsResult:
       type: object
+      required: [data, raw]
       properties:
-        note_handle:
-          type: string
-        comments:
-          type: array
-          items:
-            $ref: "#/components/schemas/Comment"
-        cursor:
-          type: string
-        hasMore:
-          type: boolean
+        data:
+          $ref: "#/components/schemas/RootCommentsData"
         raw:
           type: object
           additionalProperties: true
           description: Original platform root-comments response.
 
-    SubCommentsResult:
+    RootCommentsData:
       type: object
+      required: [comments, cursor, has_more, time, xsec_token]
       properties:
-        root_comment_handle:
-          type: string
         comments:
           type: array
           items:
-            $ref: "#/components/schemas/Comment"
+            $ref: "#/components/schemas/RootComment"
         cursor:
           type: string
-        hasMore:
+        has_more:
           type: boolean
+        time:
+          type: integer
+        xsec_token:
+          type: string
+
+    SubCommentsResult:
+      type: object
+      required: [data, raw]
+      properties:
+        data:
+          $ref: "#/components/schemas/SubCommentsData"
         raw:
           type: object
           additionalProperties: true
           description: Original platform sub-comments response.
 
+    SubCommentsData:
+      type: object
+      required: [comments, cursor, has_more, time, xsec_token]
+      properties:
+        comments:
+          type: array
+          items:
+            $ref: "#/components/schemas/SubComment"
+        cursor:
+          type: string
+        has_more:
+          type: boolean
+        time:
+          type: integer
+        xsec_token:
+          type: string
+
+    UserInfo:
+      type: object
+      additionalProperties: false
+      required: [user_id, nickname, avatar, xsec_token]
+      properties:
+        user_id:
+          type: string
+        nickname:
+          type: string
+        avatar:
+          type: string
+        ai_agent:
+          type: boolean
+          nullable: true
+        xsec_token:
+          type: string
+
+    InteractInfo:
+      type: object
+      additionalProperties: false
+      required: [liked_count, collected_count, comment_count, shared_count]
+      properties:
+        liked_count:
+          type: string
+        collected_count:
+          type: string
+        comment_count:
+          type: string
+        shared_count:
+          type: string
+
+    Dimensions:
+      type: object
+      additionalProperties: false
+      required: [width, height]
+      properties:
+        width:
+          type: integer
+        height:
+          type: integer
+
+    CornerTagInfo:
+      type: object
+      additionalProperties: false
+      required: [type, text]
+      properties:
+        type:
+          type: string
+        text:
+          type: string
+
+    NoteDetail:
+      type: object
+      additionalProperties: false
+      required: [note_id, xsec_token, type, title, desc, time, last_update_time, ip_location, user, interact_info, image_list, tag_list, at_user_list, un_share]
+      properties:
+        note_id:
+          type: string
+        xsec_token:
+          type: string
+        type:
+          type: string
+        title:
+          type: string
+        desc:
+          type: string
+        time:
+          type: integer
+        last_update_time:
+          type: integer
+        ip_location:
+          type: string
+        user:
+          $ref: "#/components/schemas/UserInfo"
+        interact_info:
+          $ref: "#/components/schemas/InteractInfo"
+        image_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/NoteImage"
+        tag_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/NoteTag"
+        at_user_list:
+          type: array
+          items:
+            type: object
+            additionalProperties: true
+        un_share:
+          type: boolean
+
+    NoteImage:
+      type: object
+      additionalProperties: false
+      required: [url, url_default, url_pre, width, height, live_photo, file_id, trace_id, info_list]
+      properties:
+        url:
+          type: string
+        url_default:
+          type: string
+        url_pre:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        live_photo:
+          type: boolean
+        file_id:
+          type: string
+        trace_id:
+          type: string
+        info_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageInfo"
+
+    ImageInfo:
+      type: object
+      additionalProperties: false
+      required: [image_scene, url]
+      properties:
+        image_scene:
+          type: string
+        url:
+          type: string
+
+    NoteTag:
+      type: object
+      additionalProperties: false
+      required: [id, name, type]
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        type:
+          type: string
+
     Comment:
       type: object
-      additionalProperties: true
+      additionalProperties: false
+      required: [comment_id, note_id, content, create_time, ip_location, like_count, status, user_info, at_users, show_tags]
       properties:
-        root_comment_handle:
-          type: string
         comment_id:
+          type: string
+        note_id:
           type: string
         content:
           type: string
-        user_info:
-          type: object
-          additionalProperties: true
-        target_comment:
-          type: object
-          additionalProperties: true
-        sub_comment_count:
+        create_time:
           type: integer
-        raw:
-          type: object
-          additionalProperties: true
-          description: Original platform comment item.
+        ip_location:
+          type: string
+        like_count:
+          type: string
+        status:
+          type: integer
+        user_info:
+          $ref: "#/components/schemas/UserInfo"
+        at_users:
+          type: array
+          items:
+            $ref: "#/components/schemas/UserInfo"
+        show_tags:
+          type: array
+          items:
+            type: string
+
+    RootComment:
+      allOf:
+        - $ref: "#/components/schemas/Comment"
+        - type: object
+          required: [sub_comment_count, sub_comment_cursor, sub_comment_has_more, pictures, sub_comments]
+          properties:
+            sub_comment_count:
+              type: string
+            sub_comment_cursor:
+              type: string
+            sub_comment_has_more:
+              type: boolean
+            pictures:
+              type: array
+              items:
+                $ref: "#/components/schemas/CommentPicture"
+            sub_comments:
+              type: array
+              items:
+                $ref: "#/components/schemas/SubComment"
+
+    SubComment:
+      allOf:
+        - $ref: "#/components/schemas/Comment"
+        - type: object
+          required: [target_comment]
+          properties:
+            target_comment:
+              $ref: "#/components/schemas/TargetComment"
+
+    TargetComment:
+      type: object
+      additionalProperties: false
+      required: [comment_id, user_info]
+      properties:
+        comment_id:
+          type: string
+        user_info:
+          $ref: "#/components/schemas/UserInfo"
+    CommentPicture:
+      type: object
+      additionalProperties: false
+      required: [url_default, url_pre, width, height, info_list]
+      properties:
+        url_default:
+          type: string
+        url_pre:
+          type: string
+        width:
+          type: integer
+        height:
+          type: integer
+        info_list:
+          type: array
+          items:
+            $ref: "#/components/schemas/ImageInfo"
 
     Diagnostics:
       type: object

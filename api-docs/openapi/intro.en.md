@@ -21,8 +21,8 @@ never share a profile directory. Reusing the browser profile means reusing the
 same `session_id`.
 
 The interface layer generates every `session_id` and creates the profile from
-service defaults. Login state, search references, the current note context, and
-comment handles are valid only within the current service process and reset
+service defaults. Login state, current search results, the current note context,
+and comment context are valid only within the current service process and reset
 after process restart. The interface layer continues operations from
 `session.json` plus the browser profile when needed. Callers store and reuse the
 `session_id`; they do not choose stable names or paths.
@@ -102,36 +102,32 @@ Typical states:
 
 The interface layer enforces the current session context.
 
-Search creates search references. Opening a note from a search reference or xsec
-parameters switches the current note context. Comment operations can only run
-against the current note context.
+Search records the `note_id` values in the current search result. Opening a note
+from a current search `note_id` or xsec parameters switches the current note
+context. Comment operations can only run against the current note context.
 
-Switching to a new note invalidates handles from the previous note.
+Switching to a new note invalidates root comment context from the previous note.
 
 This prevents mistakes such as opening note B and then accidentally fetching
-comments for note A with stale handles.
+comments for note A with stale `comment_id` values.
 
-## Handles
+## Context Validation
 
-The interface layer returns internal handles:
+The interface layer does not expose internal handles. Applications use platform
+ids directly:
 
-- `search_ref_id`
-- `note_handle`
-- `root_comment_handle`
+- `note_id`
+- `comment_id`
 
-Handles are not platform tokens. They are short-lived references scoped to the
-current session context. The service uses them to validate that an operation is
-consistent with the current position.
-
-Search references are embedded directly in search result items, and root comment
-handles are embedded directly in comment items. The API does not return parallel
-handle arrays that callers must align by index.
+The runtime records the current search results and current note comments in
+memory. If a supplied id does not belong to the current context, the API returns
+`stale_context` or `invalid_context`.
 
 ## Note Access
 
 The note surface follows real platform access paths:
 
-- `open-from-search`: open a note from a current search reference.
+- `open-from-search`: open a note by `note_id` from the current search context.
 - `open-by-xsec`: construct the pc_share URL from `note_id` and `xsec_token`.
 
 Both operations update the current note context and return note detail data.
@@ -165,7 +161,7 @@ Error responses use one shared shape:
   "ok": false,
   "error": {
     "code": "invalid_context",
-    "message": "root_comment_handle does not belong to the current note context",
+    "message": "root_comment_id does not belong to current note context",
     "retryable": false,
     "action": "reopen_note",
     "details": {}

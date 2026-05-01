@@ -4,84 +4,103 @@ import json
 import re
 from typing import Any
 
+from pydantic import ValidationError
 
-def normalize_search_item(item: dict[str, Any]) -> dict[str, Any]:
+from interface_layer.models.xhs_blocks import (
+    XhsCommentPicture,
+    XhsCornerTagInfo,
+    XhsDimensions,
+    XhsImageInfo,
+    XhsInteractInfo,
+    XhsNoteDetail,
+    XhsNoteImage,
+    XhsRootComment,
+    XhsSearchItemPayload,
+    XhsSubComment,
+    XhsTag,
+    XhsTargetComment,
+    XhsUserInfo,
+)
+from interface_layer.runtime.base import RuntimeBackendError
+
+
+def build_search_item(item: dict[str, Any]) -> XhsSearchItemPayload:
     raw = _as_dict(item)
-    normalized = _as_dict(_to_snake(raw))
-    note_card = _as_dict(normalized.get("note_card"))
-    note_id = str(normalized.get("id") or normalized.get("note_id") or note_card.get("note_id") or "").strip()
-    xsec_token = str(normalized.get("xsec_token") or note_card.get("xsec_token") or "").strip()
-    return {
-        "id": note_id,
-        "note_id": note_id,
-        "xsec_token": xsec_token,
-        "xsec_source": str(normalized.get("xsec_source") or "pc_search").strip(),
-        "model_type": str(normalized.get("model_type") or "note"),
-        "raw": raw,
-    }
+    note_card = _as_dict(raw.get("note_card"))
+    try:
+        return XhsSearchItemPayload(
+            note_id=_value(raw, "id"),
+            xsec_token=_value(raw, "xsec_token"),
+            model_type=_value(raw, "model_type"),
+            note_card_type=_value(note_card, "type"),
+            title=_value(note_card, "display_title"),
+            user=_search_user(_as_dict(note_card.get("user"))),
+            interact_info=_search_interact(_as_dict(note_card.get("interact_info"))),
+            cover=_dimensions(_as_dict(note_card.get("cover"))),
+            image_list=_dimensions_list(note_card.get("image_list")),
+            corner_tag_info=_corner_tags(note_card.get("corner_tag_info")),
+        )
+    except ValidationError as exc:
+        raise RuntimeBackendError("parser_changed", "search item parser missed required fields", _validation_details(exc)) from exc
 
 
-def normalize_note_detail(note: dict[str, Any] | None, *, note_id: str, xsec_source: str, xsec_token: str) -> dict[str, Any]:
-    raw = _as_dict(_to_snake(note or {}))
-    if isinstance(raw.get("note_card"), dict):
-        raw = _as_dict(raw.get("note_card"))
-    if isinstance(raw.get("note"), dict):
-        raw = _as_dict(raw.get("note"))
-    user = _as_dict(raw.get("user"))
-    interact = _as_dict(raw.get("interact_info"))
-    image_list = _as_list(raw.get("image_list")) or _image_list_from_images(raw.get("images"))
-    normalized_id = str(raw.get("note_id") or raw.get("id") or note_id or "").strip()
-    return {
-        "note_id": normalized_id,
-        "id": normalized_id,
-        "xsec_token": str(raw.get("xsec_token") or xsec_token or "").strip(),
-        "xsec_source": str(raw.get("xsec_source") or xsec_source or "pc_search").strip(),
-        "type": raw.get("type") or "normal",
-        "title": raw.get("title") or "",
-        "desc": raw.get("desc") or raw.get("description") or "",
-        "time": raw.get("time") or raw.get("create_time") or 0,
-        "last_update_time": raw.get("last_update_time") or raw.get("update_time") or 0,
-        "user": {
-            "user_id": user.get("user_id") or user.get("id") or "",
-            "nickname": user.get("nickname") or user.get("name") or "",
-            "avatar": user.get("avatar") or user.get("image") or "",
-        },
-        "interact_info": {
-            "liked_count": _to_int(interact.get("liked_count")),
-            "collected_count": _to_int(interact.get("collected_count")),
-            "comment_count": _to_int(interact.get("comment_count")),
-            "share_count": _to_int(interact.get("share_count")),
-        },
-        "image_list": image_list,
-        "tag_list": _as_list(raw.get("tag_list")),
-        "video": _as_dict(raw.get("video")),
-        "ip_location": raw.get("ip_location") or "",
-    }
+def build_note_detail(note: dict[str, Any] | None) -> XhsNoteDetail:
+    raw = _as_dict(note)
+    try:
+        return XhsNoteDetail(
+            note_id=_value(raw, "noteId"),
+            xsec_token=_value(raw, "xsecToken"),
+            type=_value(raw, "type"),
+            title=_value(raw, "title"),
+            desc=_value(raw, "desc"),
+            time=_value(raw, "time"),
+            last_update_time=_value(raw, "lastUpdateTime"),
+            ip_location=_value(raw, "ipLocation"),
+            user=_note_user(_as_dict(raw.get("user"))),
+            interact_info=_note_interact(_as_dict(raw.get("interactInfo"))),
+            image_list=_note_images(_as_list(raw.get("imageList"))),
+            tag_list=_tags(_as_list(raw.get("tagList"))),
+            at_user_list=_list_value(raw, "atUserList"),
+            un_share=_value(_as_dict(raw.get("shareInfo")), "unShare"),
+        )
+    except ValidationError as exc:
+        raise RuntimeBackendError("parser_changed", "note detail parser missed required fields", _validation_details(exc)) from exc
 
 
-def normalize_comment_item(comment: dict[str, Any], *, note_id: str, fallback_parent_id: str = "") -> dict[str, Any]:
-    raw_comment = _as_dict(comment)
-    raw = _as_dict(_to_snake(raw_comment))
-    comment_id = str(raw.get("id") or raw.get("comment_id") or "").strip()
-    if not comment_id:
-        return {}
-    user_info = _as_dict(raw.get("user_info")) or _user_info_from_user(raw.get("user"))
-    parent_id = str(raw.get("parent_comment_id") or _as_dict(raw.get("target_comment")).get("id") or fallback_parent_id or "").strip()
-    target_comment = {"id": parent_id} if parent_id else _as_dict(raw.get("target_comment"))
-    return {
-        "id": comment_id,
-        "comment_id": comment_id,
-        "note_id": str(raw.get("note_id") or note_id or "").strip(),
-        "content": raw.get("content") or raw.get("text") or "",
-        "create_time": raw.get("create_time") or raw.get("time") or 0,
-        "like_count": _to_int(raw.get("like_count") or raw.get("liked_count")),
-        "ip_location": raw.get("ip_location") or "",
-        "user_info": user_info,
-        "target_comment": target_comment,
-        "sub_comment_count": _to_int(raw.get("sub_comment_count")),
-        "pictures": _as_list(raw.get("pictures")) or _image_list_from_images(raw.get("image_list")),
-        "raw": raw_comment,
-    }
+def build_comment_item(comment: dict[str, Any], *, is_sub_comment: bool = False, include_sub_comments: bool = True) -> XhsRootComment | XhsSubComment:
+    raw = _as_dict(comment)
+    comment_id = _value(raw, "id")
+    target_raw = _as_dict(raw.get("target_comment"))
+    comment_model = XhsSubComment if is_sub_comment else XhsRootComment
+    try:
+        target_comment = _target_comment(target_raw)
+        comment_fields = dict(
+            comment_id=comment_id,
+            note_id=_value(raw, "note_id"),
+            content=_value(raw, "content"),
+            create_time=_value(raw, "create_time"),
+            ip_location=_value(raw, "ip_location"),
+            like_count=_value(raw, "like_count"),
+            status=_value(raw, "status"),
+            user_info=_comment_user(_as_dict(raw.get("user_info"))),
+            at_users=_comment_users(raw.get("at_users")),
+            show_tags=_list_value(raw, "show_tags"),
+        )
+        if is_sub_comment:
+            return comment_model(
+                **comment_fields,
+                target_comment=target_comment,
+            )
+        return comment_model(
+            **comment_fields,
+            sub_comment_count=_value(raw, "sub_comment_count"),
+            sub_comment_cursor=_value(raw, "sub_comment_cursor"),
+            sub_comment_has_more=_value(raw, "sub_comment_has_more"),
+            pictures=_comment_pictures(raw.get("pictures")),
+            sub_comments=_sub_comments(raw.get("sub_comments")) if include_sub_comments else None,
+        )
+    except ValidationError as exc:
+        raise RuntimeBackendError("parser_changed", "comment parser missed required fields", _validation_details(exc)) from exc
 
 
 def extract_note_detail_from_html(note_id: str, html: str) -> dict[str, Any] | None:
@@ -112,17 +131,147 @@ def classify_note_html(html: str) -> str:
     return "unknown"
 
 
-def _to_snake(value: Any) -> Any:
-    if isinstance(value, list):
-        return [_to_snake(item) for item in value]
-    if isinstance(value, dict):
-        return {_camel_to_snake(str(key)): _to_snake(item) for key, item in value.items()}
-    return value
+def _search_user(user: dict[str, Any]) -> XhsUserInfo | None:
+    if not user:
+        return None
+    return XhsUserInfo(
+        user_id=_value(user, "user_id"),
+        nickname=_value(user, "nickname") if "nickname" in user else _value(user, "nick_name"),
+        avatar=_value(user, "avatar"),
+        xsec_token=_value(user, "xsec_token"),
+    )
+def _note_user(user: dict[str, Any]) -> XhsUserInfo | None:
+    if not user:
+        return None
+    return XhsUserInfo(
+        user_id=_value(user, "userId"),
+        nickname=_value(user, "nickname"),
+        avatar=_value(user, "avatar"),
+        xsec_token=_value(user, "xsecToken"),
+    )
+def _comment_user(user: dict[str, Any]) -> XhsUserInfo | None:
+    if not user:
+        return None
+    return XhsUserInfo(
+        user_id=_value(user, "user_id"),
+        nickname=_value(user, "nickname"),
+        avatar=_value(user, "image") if "image" in user else _value(user, "avatar"),
+        ai_agent=_value(user, "ai_agent"),
+        xsec_token=_value(user, "xsec_token"),
+    )
+def _comment_users(raw_users: Any) -> list[XhsUserInfo] | None:
+    if not isinstance(raw_users, list):
+        return None
+    return [_comment_user(item) for item in raw_users if isinstance(item, dict)]
+def _search_interact(interact: dict[str, Any]) -> XhsInteractInfo | None:
+    return XhsInteractInfo(
+        liked_count=_value(interact, "liked_count"),
+        collected_count=_value(interact, "collected_count"),
+        comment_count=_value(interact, "comment_count"),
+        shared_count=_value(interact, "shared_count"),
+    )
+def _note_interact(interact: dict[str, Any]) -> XhsInteractInfo | None:
+    return XhsInteractInfo(
+        shared_count=_value(interact, "shareCount"),
+        liked_count=_value(interact, "likedCount"),
+        collected_count=_value(interact, "collectedCount"),
+        comment_count=_value(interact, "commentCount"),
+    )
+def _dimensions(raw: dict[str, Any]) -> XhsDimensions | None:
+    return XhsDimensions(width=_value(raw, "width"), height=_value(raw, "height"))
+def _dimensions_list(raw_items: Any) -> list[XhsDimensions] | None:
+    if not isinstance(raw_items, list):
+        return None
+    items = [_dimensions(_as_dict(item)) for item in raw_items if isinstance(item, dict)]
+    return [item for item in items if item is not None]
+def _corner_tags(raw_tags: Any) -> list[XhsCornerTagInfo] | None:
+    if not isinstance(raw_tags, list):
+        return None
+    tags = [
+        XhsCornerTagInfo(type=_value(item, "type"), text=_value(item, "text"))
+        for item in raw_tags
+        if isinstance(item, dict)
+    ]
+    return tags
+def _note_images(raw_images: list[Any]) -> list[XhsNoteImage]:
+    return [_note_image(item) for item in raw_images if isinstance(item, dict)]
+def _note_image(image: dict[str, Any]) -> XhsNoteImage:
+    return XhsNoteImage(
+        url=_value(image, "url"),
+        url_default=_value(image, "urlDefault"),
+        url_pre=_value(image, "urlPre"),
+        width=_value(image, "width"),
+        height=_value(image, "height"),
+        live_photo=_value(image, "livePhoto"),
+        file_id=_value(image, "fileId"),
+        trace_id=_value(image, "traceId"),
+        info_list=_image_infos(_as_list(image.get("infoList"))),
+    )
 
 
-def _camel_to_snake(value: str) -> str:
-    value = re.sub(r"(.)([A-Z][a-z]+)", r"\1_\2", value)
-    return re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", value).lower()
+def _image_infos(raw_infos: list[Any]) -> list[XhsImageInfo]:
+    infos = [
+        XhsImageInfo(image_scene=_value(item, "imageScene"), url=_value(item, "url"))
+        for item in raw_infos
+        if isinstance(item, dict)
+    ]
+    return infos
+
+
+def _comment_pictures(raw_pictures: Any) -> list[XhsCommentPicture] | None:
+    if not isinstance(raw_pictures, list):
+        return None
+    return [_comment_picture(item) for item in raw_pictures if isinstance(item, dict)]
+
+
+def _comment_picture(picture: dict[str, Any]) -> XhsCommentPicture:
+    return XhsCommentPicture(
+        url_default=_value(picture, "url_default"),
+        url_pre=_value(picture, "url_pre"),
+        width=_value(picture, "width"),
+        height=_value(picture, "height"),
+        info_list=_comment_image_infos(_as_list(picture.get("info_list"))),
+    )
+
+
+def _comment_image_infos(raw_infos: list[Any]) -> list[XhsImageInfo]:
+    return [
+        XhsImageInfo(image_scene=_value(item, "image_scene"), url=_value(item, "url"))
+        for item in raw_infos
+        if isinstance(item, dict)
+    ]
+
+
+def _tags(raw_tags: list[Any]) -> list[XhsTag]:
+    return [XhsTag(id=_value(item, "id"), name=_value(item, "name"), type=_value(item, "type")) for item in raw_tags if isinstance(item, dict)]
+
+
+def _target_comment(target: dict[str, Any]) -> XhsTargetComment | None:
+    if not target:
+        return None
+    return XhsTargetComment(comment_id=_value(target, "id"), user_info=_comment_user(_as_dict(target.get("user_info"))))
+
+
+def _sub_comments(raw_comments: Any) -> list[XhsSubComment] | None:
+    if not isinstance(raw_comments, list):
+        return None
+    return [
+        build_comment_item(item, is_sub_comment=True, include_sub_comments=False)
+        for item in raw_comments
+        if isinstance(item, dict)
+    ]
+
+
+def _validation_details(exc: ValidationError) -> dict[str, Any]:
+    return {"errors": exc.errors(include_context=False)}
+
+
+def _value(source: dict[str, Any], key: str) -> Any:
+    return source[key] if key in source else None
+
+
+def _list_value(source: dict[str, Any], key: str) -> list[Any] | None:
+    return list(source[key]) if isinstance(source.get(key), list) else None
 
 
 def _as_dict(value: Any) -> dict[str, Any]:
@@ -140,23 +289,3 @@ def _get_any(value: Any, *keys: str) -> Any:
         if key in value:
             return value[key]
     return None
-
-
-def _to_int(value: Any) -> int:
-    try:
-        return int(value)
-    except (TypeError, ValueError):
-        return 0
-
-
-def _image_list_from_images(value: Any) -> list[dict[str, str]]:
-    return [{"url_default": str(item.get("url_default") or item.get("url") or "")} for item in _as_list(value) if isinstance(item, dict)]
-
-
-def _user_info_from_user(value: Any) -> dict[str, Any]:
-    user = _as_dict(value)
-    return {
-        "user_id": user.get("user_id") or user.get("id") or "",
-        "nickname": user.get("nickname") or user.get("name") or "",
-        "image": user.get("image") or user.get("avatar") or "",
-    }
