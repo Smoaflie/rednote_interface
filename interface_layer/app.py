@@ -7,6 +7,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
+from starlette.responses import JSONResponse
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from interface_layer.api.exception_handlers import interface_error_handler, validation_error_handler
 from interface_layer.api.routes import comments, diagnostics, login, notes, search, sessions
@@ -17,13 +19,29 @@ from interface_layer.services.errors import InterfaceError
 from interface_layer.services.session_store import SessionStore
 
 
+class _PostOnlyMcpApp:
+    def __init__(self, app: ASGIApp) -> None:
+        self._app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http" and scope.get("method") == "GET":
+            response = JSONResponse(
+                {"error": "mcp_get_stream_disabled", "message": "Use POST requests for streamable HTTP JSON."},
+                status_code=405,
+                headers={"Allow": "POST"},
+            )
+            await response(scope, receive, send)
+            return
+        await self._app(scope, receive, send)
+
+
 def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None = None) -> FastAPI:
     profiles = profile_root or Path(os.getenv("XHS_INTERFACE_PROFILE_ROOT", "browser_data/sessions"))
     admin_token = secrets.token_urlsafe(32)
     store = SessionStore(runtime or build_runtime(), profile_root=profiles)
     setattr(store, "admin_token", admin_token)
     mcp_server = create_mcp_server(store)
-    mcp_app = mcp_server.streamable_http_app()
+    mcp_app = _PostOnlyMcpApp(mcp_server.streamable_http_app())
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
