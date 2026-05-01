@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import secrets
 from typing import Any, Callable, Coroutine
 
 from mcp.server.fastmcp import FastMCP
@@ -23,8 +24,6 @@ from interface_layer.services.errors import InterfaceError
 from interface_layer.services.session_store import SessionStore
 
 from .schemas import failure, success
-
-ADMIN_TOKEN = "dev-admin-token"
 
 
 def register_tools(mcp: FastMCP, store: SessionStore) -> None:
@@ -154,17 +153,18 @@ def _diagnostics(store: SessionStore, session_id: str, token: str, diagnostics_r
 
 
 def _admin_force_unbind(store: SessionStore, session_id: str, admin_token: str) -> dict[str, Any]:
-    _require_admin(admin_token)
+    _require_admin(store, admin_token)
     store.force_unbind(session_id)
     return success("xhs_admin_force_unbind", {}, session_id=session_id)
 
 
 async def _admin_destroy(store: SessionStore, session_id: str, admin_token: str) -> dict[str, Any]:
-    _require_admin(admin_token)
+    _require_admin(store, admin_token)
     await store.destroy(session_id)
     return {}
 
 
-def _require_admin(admin_token: str) -> None:
-    if admin_token != ADMIN_TOKEN:
+def _require_admin(store: SessionStore, admin_token: str) -> None:
+    expected_token = getattr(store, "admin_token", "")
+    if not admin_token or not expected_token or not secrets.compare_digest(admin_token, expected_token):
         raise InterfaceError("admin_unauthorized")

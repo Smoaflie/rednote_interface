@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -18,12 +19,15 @@ from interface_layer.services.session_store import SessionStore
 
 def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None = None) -> FastAPI:
     profiles = profile_root or Path(os.getenv("XHS_INTERFACE_PROFILE_ROOT", "browser_data/sessions"))
+    admin_token = secrets.token_urlsafe(32)
     store = SessionStore(runtime or build_runtime(), profile_root=profiles)
+    setattr(store, "admin_token", admin_token)
     mcp_server = create_mcp_server(store)
     mcp_app = mcp_server.streamable_http_app()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
+        print(f"XHS interface admin token: {admin_token}", flush=True)
         async with mcp_server.session_manager.run():
             try:
                 yield
@@ -31,6 +35,7 @@ def create_app(runtime: RuntimeBackend | None = None, profile_root: Path | None 
                 await store.close()
 
     app = FastAPI(title="XHS Interface Layer API", version="0.1.0", lifespan=lifespan)
+    app.state.admin_token = admin_token
     app.state.session_store = store
     app.state.mcp_server = mcp_server
     app.add_exception_handler(InterfaceError, interface_error_handler)
