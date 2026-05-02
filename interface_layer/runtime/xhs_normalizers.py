@@ -219,6 +219,8 @@ def _image_infos(raw_infos: list[Any]) -> list[XhsImageInfo]:
 
 
 def _comment_pictures(raw_pictures: Any) -> list[XhsCommentPicture] | None:
+    if raw_pictures is None:
+        return []
     if not isinstance(raw_pictures, list):
         return None
     return [_comment_picture(item) for item in raw_pictures if isinstance(item, dict)]
