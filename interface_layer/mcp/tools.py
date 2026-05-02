@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import secrets
-from typing import Any, Callable, Coroutine, Literal
+from typing import Any, Callable, Coroutine
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import ToolAnnotations
@@ -73,7 +73,7 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
 
     @mcp.tool(annotations=read)
     async def xhs_login_get_status(session_id: str, token: str | None = None) -> dict[str, Any]:
-        """检查登录态。这是调用数据工具前的必经步骤；只有返回 login.state=ready 的 session 才能搜索、打开帖子或获取评论。"""
+        """检查登录态。这是调用数据工具前的必经步骤；只有返回 login.state=ready 的 session 才能搜索、打开帖子或获取评论。若返回 backend_unavailable，说明浏览器/runtime 后端不可用，不代表登录凭证一定失效，也不等同 login_required；先等待后重试 xhs_login_get_status，持续失败再由管理员重启服务或检查浏览器 CDP。失败后不要继续搜索。"""
         return await _awrap("xhs_login_get_status", session_id, lambda: store.get_login_status(session_id, token))
 
     @mcp.tool(annotations=write)
@@ -86,35 +86,34 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         page_size: int = 20,
         limit: int = 20,
         filters: SearchFilters | None = None,
-        view: Literal["compact", "full"] = "compact",
     ) -> dict[str, Any]:
-        """搜索小红书帖子。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。搜索结果只是候选帖子摘要和 note_id/xsec_token 等打开 handle，不包含完整正文、图片细节或评论；需要分析具体帖子时，必须用返回的 note_id 调用 xhs_note_open_from_search。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。任务结束后必须 unbind。"""
+        """搜索小红书帖子。id 调用 xhs_note_open_from_search。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。任务结束后必须 unbind。"""
         request = SearchPostsRequest(token=token, keyword=keyword, sort=sort, page=page, page_size=page_size, limit=limit, filters=filters or SearchFilters())
-        return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request, _xhs_view(view)))
+        return await _awrap("xhs_search_posts", session_id, lambda: store.search_posts(session_id, token, request, "compact"))
 
     @mcp.tool(annotations=write)
-    async def xhs_note_open_from_search(session_id: str, token: str, note_id: str, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """打开搜索结果中的帖子并获取帖子详情。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。搜索结果不能替代本工具：分析正文 desc、图片、标签、作者详情、完整互动数或后续评论前，必须先打开帖子。note_id 必须来自当前 session 最近一次 xhs_search_posts 结果；本工具会切换当前 note context，同一 session 内必须串行调用。任务结束后必须 unbind。"""
+    async def xhs_note_open_from_search(session_id: str, token: str, note_id: str) -> dict[str, Any]:
+        """打开搜索结果中的帖子并获取帖子详情。这里是 note_opened 级证据，可以支持笔记本身的观察，但评论结论仍需继续拉评论。搜索结果不能替代本工具：分析正文 desc、图片、标签、作者详情、完整互动数或后续评论前，必须先打开帖子。note_id 必须来自当前 session 最近一次 xhs_search_posts 结果；本工具会切换当前 note context，同一 session 内必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteFromSearchRequest(token=token, note_id=note_id)
-        return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.note_id, _xhs_view(view)))
+        return await _awrap("xhs_note_open_from_search", session_id, lambda: store.open_from_search(session_id, request.token, request.note_id, "compact"))
 
     @mcp.tool(annotations=write)
-    async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """通过 note_id 和 xsec_token 打开帖子并获取帖子详情。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。用于已有可靠 note_id/xsec_token 的场景；若 note_id 来自刚搜索的结果，优先调用 xhs_note_open_from_search。xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配；本工具会切换当前 note context，必须串行调用。任务结束后必须 unbind。"""
+    async def xhs_note_open_by_xsec(session_id: str, token: str, note_id: str, xsec_token: str) -> dict[str, Any]:
+        """通过 note_id 和 xsec_token 打开帖子并获取帖子详情。这里是 note_opened 级证据，可以支持笔记本身的观察，但评论结论仍需继续拉评论。用于已有可靠 note_id/xsec_token 的场景；若 note_id 来自刚搜索的结果，优先调用 xhs_note_open_from_search。xsec_token 是短期上下文值，必须与当前 note_id 和 session 匹配；本工具会切换当前 note context，必须串行调用。任务结束后必须 unbind。"""
         request = OpenNoteByXsecRequest(token=token, note_id=note_id, xsec_token=xsec_token)
-        return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request, _xhs_view(view)))
+        return await _awrap("xhs_note_open_by_xsec", session_id, lambda: store.open_by_xsec(session_id, token, request, "compact"))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 10, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """获取当前已打开帖子的根评论。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。必须先用 xhs_note_open_from_search 或 xhs_note_open_by_xsec 打开当前 note_id 对应的帖子；搜索结果本身不能直接获取评论。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求评论页或切换帖子。任务结束后必须 unbind。"""
+    async def xhs_comment_fetch_root(session_id: str, token: str, note_id: str, cursor: str | None = None, limit: int = 10) -> dict[str, Any]:
+        """获取当前已打开帖子的根评论。这里是 root_comments 级证据，只代表当前页根评论；若响应里有 sub_comment_has_more，继续拉子评论，若 has_more 才继续翻根评论。必须先用 xhs_note_open_from_search 或 xhs_note_open_by_xsec 打开当前 note_id 对应的帖子；搜索结果本身不能直接获取评论。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求评论页或切换帖子。任务结束后必须 unbind。"""
         request = FetchRootCommentsRequest(token=token, note_id=note_id, cursor=cursor, limit=limit)
-        return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit, _xhs_view(view)))
+        return await _awrap("xhs_comment_fetch_root", session_id, lambda: store.root_comments(session_id, token, request.note_id, request.cursor, request.limit, "compact"))
 
     @mcp.tool(annotations=write)
-    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 5, view: Literal["compact", "full"] = "compact") -> dict[str, Any]:
-        """获取当前已打开帖子下某条根评论的子评论。默认 view=compact；除非用户明确要求完整字段或调试原始结构，不要传 full。root_comment_id 必须来自当前 session 最近一次 xhs_comment_fetch_root 结果；搜索结果或帖子详情不会提供可直接分页的子评论上下文。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求子评论、根评论或切换帖子。任务结束后必须 unbind。"""
+    async def xhs_comment_fetch_sub(session_id: str, token: str, root_comment_id: str, cursor: str | None = None, limit: int = 5) -> dict[str, Any]:
+        """获取当前已打开帖子下某条根评论的子评论。这里是 sub_comments 级证据；limit 上限固定为 5，只代表当前 root_comment_id 的分页子评论，不是全量。root_comment_id 必须来自当前 session 最近一次 xhs_comment_fetch_root 结果；搜索结果或帖子详情不会提供可直接分页的子评论上下文。cursor 只能沿用本工具返回的下一页游标。同一 session 内不要并发请求子评论、根评论或切换帖子。任务结束后必须 unbind。"""
         request = FetchSubCommentsRequest(token=token, root_comment_id=root_comment_id, cursor=cursor, limit=limit)
-        return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit, _xhs_view(view)))
+        return await _awrap("xhs_comment_fetch_sub", session_id, lambda: store.sub_comments(session_id, token, request.root_comment_id, request.cursor, request.limit, "compact"))
 
     @mcp.tool(annotations=read)
     def xhs_diagnostics_get(session_id: str, token: str, diagnostics_ref: str | None = None) -> dict[str, Any]:
@@ -144,12 +143,6 @@ async def _awrap(operation: str, session_id: str | None, fn: Callable[[], Corout
         return success(operation, await fn(), session_id=session_id)
     except InterfaceError as exc:
         return failure(operation, exc, session_id=session_id)
-
-
-def _xhs_view(view: str) -> Literal["compact", "full"]:
-    if view in {"compact", "full"}:
-        return view
-    raise InterfaceError("invalid_request", details={"view": view})
 
 
 def _login_request(token: str, action: str, cookie: str | None, phone: str | None, code: str | None) -> Any:
