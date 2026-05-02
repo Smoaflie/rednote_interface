@@ -260,9 +260,6 @@ xhs_note_open_from_search
 xhs_note_open_by_xsec
 xhs_comment_fetch_root
 xhs_comment_fetch_sub
-xhs_diagnostics_get
-xhs_admin_force_unbind
-xhs_admin_destroy_session
 ```
 
 只读资源：

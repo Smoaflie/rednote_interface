@@ -128,8 +128,8 @@ def _failure_guidance(operation: str, error: InterfaceError) -> dict[str, Any] |
             "strategy": "choose_another_note",
             "parser_health": "raw_untrusted",
             "can_support_claims": False,
-            "candidate_tools": ["xhs_diagnostics_get"],
-            "recovery_hint": "raw_untrusted 不能支撑结论；请尝试切换到其他笔记，或先检查诊断再判断是否是解析器问题。",
+            "candidate_tools": [],
+            "recovery_hint": "raw_untrusted 不能支撑结论；请尝试切换到其他笔记，或联系管理员检查解析器问题。",
         }
     if error.code == "invalid_request":
         limit_cap = _limit_cap_hint(operation, error.details)
@@ -164,10 +164,9 @@ def _backend_unavailable_guidance() -> dict[str, Any]:
         "strategy": "retry_or_restart_backend",
         "allowed_next_tools": [
             "xhs_login_get_status",
-            "xhs_diagnostics_get",
             "xhs_session_unbind",
         ],
-        "recovery_hint": "不要继续搜索、打开帖子或获取评论。只允许重试登录状态、查诊断或解绑；不要切换到搜索、打开或评论。当前是浏览器/runtime 后端不可用，不是搜索/帖子证据，也不等同 login_required；先等待后重试 xhs_login_get_status，若持续失败由管理员重启服务或检查浏览器 CDP。",
+        "recovery_hint": "不要继续搜索、打开帖子或获取评论。只允许重试登录状态或解绑；不要切换到搜索、打开或评论。当前是浏览器/runtime 后端不可用，不是搜索/帖子证据，也不等同 login_required；先等待后重试 xhs_login_get_status，若持续失败由管理员重启服务或检查浏览器 CDP。",
     }
 
 
