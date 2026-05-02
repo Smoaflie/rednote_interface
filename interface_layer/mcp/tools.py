@@ -123,7 +123,8 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         filter_note_time: SearchNoteTimeFilter = "不限",
         filter_note_range: SearchNoteRangeFilter = "不限",
         filter_pos_distance: SearchPosDistanceFilter = "不限",
-        geo: str | None = None,
+        latitude: float | None = None,
+        longitude: float | None = None,
     ) -> dict[str, Any]:
         """搜索小红书帖子。调用前必须已验证 login.state=ready；会更新当前 session 的搜索上下文。同一 session 内不要并发搜索、打开帖子或获取评论。搜索结果的 note_id 可用于 xhs_note_open_from_search；任务结束后必须 unbind。
 
@@ -139,14 +140,16 @@ def register_tools(mcp: FastMCP, store: SessionStore) -> None:
         - filter_note_time: "不限", "一天内", "一周内", "半年内"，默认 "不限"。
         - filter_note_range: "不限", "已看过", "未看过", "已关注"，默认 "不限"。
         - filter_pos_distance: "不限", "同城", "附近"，默认 "不限"。
-        - geo: Base64 字符串；仅在 filter_pos_distance 为 "同城" 或 "附近" 且调用方已有位置 payload 时传入。
+        - latitude: 数字或 null；纬度，仅在 filter_pos_distance 为 "同城" 或 "附近" 时传入。
+        - longitude: 数字或 null；经度，仅在 filter_pos_distance 为 "同城" 或 "附近" 时传入。
         """
         filters = SearchFilters(
             filter_note_type=filter_note_type,
             filter_note_time=filter_note_time,
             filter_note_range=filter_note_range,
             filter_pos_distance=filter_pos_distance,
-            geo=geo,
+            latitude=latitude,
+            longitude=longitude,
         )
         request = SearchPostsRequest(
             token=token,

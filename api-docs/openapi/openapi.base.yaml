@@ -771,27 +771,31 @@ components:
       properties:
         filter_note_type:
           type: string
-          description: 笔记类型
+          description: Note type filter.
           enum: [不限, 视频笔记, 普通笔记]
           default: 不限
         filter_note_time:
           type: string
-          description: 发布时间
+          description: Publish time filter.
           enum: [不限, 一天内, 一周内, 半年内]
           default: 不限
         filter_note_range:
           type: string
-          description: 搜索范围
+          description: Search scope filter.
           enum: [不限, 已看过, 未看过, 已关注]
           default: 不限
         filter_pos_distance:
           type: string
-          description: 位置距离
+          description: Position distance filter.
           enum: [不限, 同城, 附近]
           default: 不限
-        geo:
-          type: [string, "null"]
-          description: Base64-encoded location payload required by location-based filters such as 同城 or 附近.
+        latitude:
+          type: [number, "null"]
+          description: Latitude for location-based filters such as 同城 or 附近. The service converts latitude and longitude into the platform geo parameter.
+          default: null
+        longitude:
+          type: [number, "null"]
+          description: Longitude for location-based filters such as 同城 or 附近. The service converts latitude and longitude into the platform geo parameter.
           default: null
 
     OpenNoteFromSearchRequest:

@@ -102,6 +102,16 @@ fields:
   code: action 为 phone_submit 时必填。
   note_context_guard: 当前帖子上下文保护字段。必须匹配当前已打开帖子的 note_id。
   token_ownership: 短期占用凭证。请安全保存；它没有 TTL。
+schemas:
+  SearchFilters:
+    description: 可选搜索筛选条件。省略该对象或使用默认值表示不限制搜索。
+    properties:
+      filter_note_type: 笔记类型筛选。
+      filter_note_time: 发布时间筛选。
+      filter_note_range: 搜索范围筛选。
+      filter_pos_distance: 位置距离筛选。
+      latitude: 用于同城或附近等位置筛选的纬度。服务端会将 latitude 和 longitude 转换为平台需要的 geo 参数。
+      longitude: 用于同城或附近等位置筛选的经度。服务端会将 latitude 和 longitude 转换为平台需要的 geo 参数。
 meta:
   description: 统一响应元信息。必填字段每次都会返回；可选字段仅在适用时返回，接口层不会返回 null 占位。
   properties:

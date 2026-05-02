@@ -103,6 +103,16 @@ fields:
   code: Required when action is phone_submit.
   note_context_guard: Current note context guard. Must match the currently opened note_id.
   token_ownership: Short ownership token. Store securely; it has no TTL.
+schemas:
+  SearchFilters:
+    description: Optional search filters. Omit the object or use defaults for unrestricted search.
+    properties:
+      filter_note_type: Note type filter.
+      filter_note_time: Publish time filter.
+      filter_note_range: Search scope filter.
+      filter_pos_distance: Position distance filter.
+      latitude: Latitude for location-based filters such as 同城 or 附近. The service converts latitude and longitude into the platform geo parameter.
+      longitude: Longitude for location-based filters such as 同城 or 附近. The service converts latitude and longitude into the platform geo parameter.
 meta:
   description: Shared response metadata. Required fields are returned by every operation. Optional fields are omitted when they do not apply; the service does not return null placeholders.
   properties:
